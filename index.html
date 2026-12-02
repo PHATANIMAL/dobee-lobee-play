@@ -6,8 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#090e19">
 <title>Dobee Lobee · Planet's Edge</title>
-  <script type="module" crossorigin src="./assets/index-BkyOFIQg.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CCjyrlKB.css">
+  <script type="module" crossorigin src="./assets/index-BrW5xZl9.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CBc5SE38.css">
 </head>
 <body>
 <div id="splash">
@@ -21,39 +21,54 @@
 </div>
 <main>
   <section id="setup" hidden>
-    <div class="preview"><canvas id="previewCanvas" aria-label="Your Dobee, live 3D preview"></canvas><small class="spinhint">Drag to spin</small></div>
+    <div class="preview"><canvas id="previewCanvas" aria-label="Your Dobee, live 3D preview"></canvas><small class="spinhint">Drag to spin</small><div class="plate"><small>YOUR DOBEE</small><b id="plateName">Dobee</b><span id="plateLine"></span></div></div>
     <div class="panel">
       <div class="eyebrow">DOBEE LOBEE</div>
       <h1>DOBEES</h1>
       <h2>Create your Dobee</h2>
-      <p>At Planet’s Edge, a staff burst can send a rival clean off the cliff. Choose the burst you’ll spawn with.</p>
-      <label for="power">Staff burst strength</label>
-      <input id="power" type="range" min="0" max="100" value="35">
-      <div class="ends"><span>Quick flick</span><span>Heavy blast</span></div>
+      <p>In the gods’ coliseum at Planet’s Edge, four Dobees fight for one blessing: the power to mess with universes. 100 HP, one life, last Dobee standing.</p>
+      <label for="power">Spell style</label>
+      <input id="power" type="range" min="0" max="100" value="50">
+      <div class="ends"><span>Quick charge</span><span>Hard tap</span></div>
       <p id="stats"></p>
 
-      <div class="opt-label">Mask</div>
+      <div class="opt-label">Helmet color <span class="hint">✦ = Credits · win to unlock more</span></div>
       <div class="swatches" id="maskColors"></div>
-      <div class="seg small" id="maskShape"></div>
-      <div class="opt-label">Armor</div>
-      <div class="swatches" id="armorColors"></div>
+      <div class="opt-label">Helmet skin</div>
+      <div class="jumps" id="helmets"></div>
+      <div class="opt-label">Armor skin</div>
+      <div class="jumps" id="skins"></div>
+      <div class="opt-label">Scepter <span class="hint">cosmetic · identical gameplay</span></div>
+      <div class="jumps" id="staffModels"></div>
+      <div class="swatches" id="staffColors"></div>
+      <div class="opt-label">Universe <span class="hint">your planet in the sky · winners are blessed with new ones</span></div>
+      <div class="jumps" id="universes"></div>
+      <div class="opt-label">Universe traits</div>
+      <div class="jumps" id="traits"></div>
       <div class="opt-label">Jump style <span class="hint">cosmetic · same jump physics</span></div>
       <div class="jumps" id="jumpStyles"></div>
 
       <div class="opt-label">Map</div>
       <div class="seg" id="map">
-        <button data-v="small" class="on"><b>Small</b><small>16×10 m</small></button>
-        <button data-v="medium"><b>Medium</b><small>50×25 m</small></button>
-        <button data-v="large"><b>Large</b><small>96×48 m</small></button>
+        <button data-v="small" class="on"><b>Small</b><small>50×22 m</small></button>
+        <button data-v="medium"><b>Medium</b><small>77×34 m</small></button>
+        <button data-v="large"><b>Large</b><small>110×49 m football field</small></button>
       </div>
 
-      <div class="opt-label">Play <span class="hint">4-Dobee free-for-all · last one standing</span></div>
+      <div class="opt-label">Seasons · Division Rivals</div>
+      <div id="seasonCard" class="season-card"></div>
+      <div class="opt-label">Shape the universe <span class="hint">weekly planet color vote · winners only</span></div>
+      <div id="voteCard" class="vote-card"></div>
+      <div class="opt-label">Play <span class="hint">4-Dobee free-for-all · one life · last one standing</span></div>
       <div class="menu">
         <button id="goSeasons"><b>Seasons</b><small id="seasonLine">Free · Division 10</small></button>
         <button id="goPractice"><b>Practice</b><small>Free · vs 3 bots</small></button>
         <button id="goWager"><b>Wager Match</b><small>Practice coins</small></button>
       </div>
-      <div class="wallet"><span class="coin">◉</span><b id="coins">0</b><span>practice coins</span><button id="buy" class="ghost">Free coins</button></div>
+      <div class="wallet"><span class="cred">✦</span><b id="credits">0</b><span>Credits</span><button id="openShop">Store</button><button id="buyCredits" class="ghost">Get Credits</button></div>
+      <div class="wallet"><span class="coin">◉</span><b id="coins">0</b><span>practice coins (wager only)</span><button id="buy" class="ghost">Free coins</button></div>
+      <div class="wallet"><span class="tok">◆</span><b id="tokens">0</b><span>Tokens <small id="tokSplit">earned 0 · bought 0</small></span><button id="openMarket">Universe Market</button><button id="buyTokens" class="ghost">Get Tokens</button></div>
+      <small id="s2tag" class="fine" hidden>Season 2 preview is on: Switch Spell (Staff burst ⇄ Shockwave) appears in matches.</small>
     </div>
   </section>
 
@@ -72,24 +87,63 @@
     </div>
   </section>
   <section id="game" hidden>
-    <div id="hud"><b>PLANET’S EDGE</b><span id="score"></span><button id="edit">Edit Dobee</button></div>
-    <div id="stage">
-      <canvas id="field" aria-label="Dobees cliff arena"></canvas>
-      <div id="chips"></div>
-      <canvas id="radar" width="120" height="64" hidden></canvas>
-      <div id="banner" hidden></div>
-      <div id="stick"><div id="knob"></div></div>
-      <div id="actions">
-        <button data-act="jump">Jump</button>
-        <button data-act="dash">Dash</button>
-        <button data-act="cast" class="burst">Burst</button>
-      </div>
+    <canvas id="field" aria-label="Dobees cliff arena"></canvas>
+    <div id="hud"><b>PLANET’S EDGE</b><span id="score"></span><span id="lockText"></span><button id="edit">Menu</button></div>
+    <div id="chips"></div>
+    <div id="tags"></div>
+    <div id="hpBar"><i id="hpFill"></i><span id="hpNum">100 HP</span></div>
+    <div id="charge" hidden><div class="cn"><b id="chargeNum">5</b><small>DMG</small></div><div class="cb"><i id="chargeFill"></i><i id="chargeTick"></i></div></div>
+    <div id="eventBar" hidden></div>
+    <div id="flash"></div>
+    <canvas id="radar" width="120" height="64" hidden></canvas>
+    <div id="banner" hidden></div>
+    <div class="stick" id="moveStick"><div class="knob"></div><span>MOVE</span></div>
+    <div class="stick" id="aimStick"><div class="knob"></div><span>AIM</span></div>
+    <div class="pad" id="padL">
+      <button data-act="jump">Jump</button><button data-act="dash">Dodge</button>
+      <button data-act="cast" class="spell">Spell<small>hold</small></button><button data-act="lock" class="lockbtn">Lock-on</button>
     </div>
+    <div class="pad" id="padR">
+      <button data-act="jump">Jump</button><button data-act="dash">Dodge</button>
+      <button data-act="cast" class="spell">Spell<small>hold</small></button><button data-act="lock" class="lockbtn">Lock-on</button>
+    </div>
+    <button id="switchSpell" data-act="switch" hidden>⇄ <span id="spellName">Staff burst</span></button>
     <div id="result" hidden></div>
-    <small class="keys">Move with WASD / arrow keys · Space to jump up to three times · Shift to dash · F to cast. Ring out rivals; each Dobee has three lives. Last Dobee standing wins.</small>
+    <button id="backArrow" hidden aria-label="Back to main menu">←<span>Menu</span></button>
+    <div id="adModal" hidden><div><small>AD (mock rewarded video)</small><b id="adCount">5</b><span>Your 2× Tokens unlock when the ad ends</span></div></div>
+    <small class="keys">WASD move · mouse aims (click = tap Spell, hold = charge) · Space jump ×3 · Shift dodge · hold F to charge · Q or right-click lock-on<span class="s2"> · E switch spell</span> · aim at a rival for 2 s to auto-lock</small>
+    <div id="rotate">Rotate your phone to landscape ↻</div>
   </section>
 </main>
 
+<dialog id="creditStore">
+  <h3>Credits store</h3>
+  <p class="demo">Credits buy cosmetics only (universes, traits, skins, helmet skins, colors, scepters). They are separate from wager coins: never wagered, transferred or cashed out. Earn them by playing, or buy packs. <b>Prototype: mock purchase, nothing is charged.</b> The App Store build uses Apple in-app purchase.</p>
+  <div class="packs">
+    <button data-credits="100"><b>✦ 100</b><span>$0.99 (mock)</span></button>
+    <button data-credits="550"><b>✦ 550</b><span>$4.99 (mock)</span></button>
+    <button data-credits="1200"><b>✦ 1,200</b><span>$9.99 (mock)</span></button>
+  </div>
+  <button id="closeCredits" class="ghost">Close</button>
+</dialog>
+<dialog id="tokenStore">
+  <h3>Get Tokens <small class="hint">◆ buy extra universe votes</small></h3>
+  <p class="demo">Mock in-app purchase (RevenueCat offering "tokens", placeholder SKUs; no charge in this build). Tokens are also earned by playing. Bought tokens can buy extra votes but can never be staked in the Universe Market.</p>
+  <div class="packs" id="tokenPacks"></div>
+  <div class="row"><button id="closeTokens" class="ghost">Close</button></div>
+</dialog>
+<dialog id="market">
+  <h3>Universe Market <small class="hint">will the Universe be GREEN or RED next week?</small></h3>
+  <div id="marketBody"></div>
+  <p class="demo">Parimutuel pool: when the vote closes (Sunday 23:59 UTC), the winning side splits the losing side’s pool pro-rata on top of their own stake. Tie = everyone refunded. House fee 0%. <b>Earned tokens only</b>: bought tokens can't be staked, there's no cash value, and paid play is off pending legal review.</p>
+  <div class="row"><button id="closeMarket" class="ghost">Close</button></div>
+</dialog>
+<dialog id="shop">
+  <h3>Store <small class="hint">✦ Credits · cosmetic only</small></h3>
+  <p class="demo">Universes, universe traits, armor skins, helmet skins, colors and scepters. Looks only: nothing changes gameplay. You start with one of each; winning a match blesses you with a new Universe and unlocks another item.</p>
+  <div id="shopItems"></div>
+  <div class="row"><button id="shopCredits" class="ghost">Get Credits</button><button id="closeShop" class="ghost">Close</button></div>
+</dialog>
 <dialog id="store">
   <h3>Practice coins</h3>
   <p class="demo">Prototype only: practice coins are free, have no cash value and can’t be withdrawn or transferred. Buying coins is not in this build.</p>
