@@ -6,8 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#090e19">
 <title>Dobee Lobee · Planet's Edge</title>
-  <script type="module" crossorigin src="./assets/index-1iQo6yTA.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BmhTRqXY.css">
+  <script type="module" crossorigin src="./assets/index-Bn1cL1-N.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Cu2itjdm.css">
 </head>
 <body>
 <div id="splash">
@@ -104,8 +104,10 @@
     <canvas id="radar" width="120" height="64" hidden></canvas>
     <div id="banner" hidden></div>
     <div class="stick" id="moveStick"><div class="knob"></div><span>MOVE</span></div>
-    <div class="stick" id="aimStick"><div class="knob"></div><span>AIM</span></div>
-    <!-- one action cluster arcing around the aim stick (right thumb); the move stick stays alone bottom-left -->
+    <!-- right ~60% of the screen: drag = look (yaw + pitch), tap = shoot at the point, hold + drag = charge + aim, release = fire -->
+    <div id="lookZone" aria-label="Look, tap to shoot, hold to charge"></div>
+    <div id="crosshair"></div>
+    <!-- one action cluster in the right thumb corner; the move stick (the only joystick) stays bottom-left -->
     <div class="pad" id="padR">
       <button data-act="cast" class="spell">Spell<small>hold</small></button>
       <button data-act="jump" class="jumpbtn">Jump</button>
