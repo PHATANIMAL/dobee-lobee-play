@@ -6,8 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#090e19">
 <title>Dobee Lobee · Planet's Edge</title>
-  <script type="module" crossorigin src="./assets/index-BrW5xZl9.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CBc5SE38.css">
+  <script type="module" crossorigin src="./assets/index-C8ihK0xn.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BmhTRqXY.css">
 </head>
 <body>
 <div id="splash">
@@ -48,11 +48,16 @@
       <div class="opt-label">Jump style <span class="hint">cosmetic · same jump physics</span></div>
       <div class="jumps" id="jumpStyles"></div>
 
-      <div class="opt-label">Map</div>
+      <div class="opt-label">Arena</div>
+      <div class="seg" id="arena">
+        <button data-v="field" class="on"><b>Football Field</b><small>hills · tower · food trucks</small></button>
+        <button data-v="neo"><b>Neo Skyway</b><small>smooth futuristic tiers</small></button>
+      </div>
+      <div class="opt-label">Map size</div>
       <div class="seg" id="map">
-        <button data-v="small" class="on"><b>Small</b><small>50×22 m</small></button>
-        <button data-v="medium"><b>Medium</b><small>77×34 m</small></button>
-        <button data-v="large"><b>Large</b><small>110×49 m football field</small></button>
+        <button data-v="small" class="on"><b>Small</b><small>100×44 m</small></button>
+        <button data-v="medium"><b>Medium</b><small>154×68 m</small></button>
+        <button data-v="large"><b>Large</b><small>220×98 m · two fields</small></button>
       </div>
 
       <div class="opt-label">Seasons · Division Rivals</div>
@@ -76,6 +81,7 @@
     <div class="panel">
       <div class="eyebrow">DOBEE LOBEE · WAGER LOBBY</div>
       <h2>Planet’s Edge · <span id="lobbyMap"></span></h2>
+      <div class="seg lobbyArena" id="lobbyArena"><button data-v="field"><b>Football Field</b></button><button data-v="neo"><b>Neo Skyway</b></button></div>
       <div class="fund"><div class="fundbar"><i id="fundFill"></i></div><small id="fundText"></small></div>
       <div id="seats"></div>
       <label for="entry">Your entry</label>
@@ -99,13 +105,12 @@
     <div id="banner" hidden></div>
     <div class="stick" id="moveStick"><div class="knob"></div><span>MOVE</span></div>
     <div class="stick" id="aimStick"><div class="knob"></div><span>AIM</span></div>
-    <div class="pad" id="padL">
-      <button data-act="jump">Jump</button><button data-act="dash">Dodge</button>
-      <button data-act="cast" class="spell">Spell<small>hold</small></button><button data-act="lock" class="lockbtn">Lock-on</button>
-    </div>
+    <!-- one action cluster arcing around the aim stick (right thumb); the move stick stays alone bottom-left -->
     <div class="pad" id="padR">
-      <button data-act="jump">Jump</button><button data-act="dash">Dodge</button>
-      <button data-act="cast" class="spell">Spell<small>hold</small></button><button data-act="lock" class="lockbtn">Lock-on</button>
+      <button data-act="cast" class="spell">Spell<small>hold</small></button>
+      <button data-act="jump" class="jumpbtn">Jump</button>
+      <button data-act="dash" class="dodgebtn">Dodge</button>
+      <button data-act="lock" class="lockbtn">Lock-on</button>
     </div>
     <button id="switchSpell" data-act="switch" hidden>⇄ <span id="spellName">Staff burst</span></button>
     <div id="result" hidden></div>
