@@ -6,8 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#090e19">
 <title>Dobee Lobee · Planet's Edge</title>
-  <script type="module" crossorigin src="./assets/index-CKGPhA2v.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-F-RV5MBD.css">
+  <script type="module" crossorigin src="./assets/index-BqSteEIe.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DaKM5nv7.css">
 </head>
 <body>
 <div id="splash">
@@ -15,65 +15,96 @@
   <div class="splash-ui">
     <div class="eyebrow">PLANET’S EDGE</div>
     <div class="logo">DOBEE LOBEE</div>
-    <button id="tap">Tap to play</button>
-    <small id="loading">Loading…</small>
+    <button id="tap" disabled aria-busy="true">PLAY</button>
   </div>
 </div>
 <main>
   <section id="setup" hidden>
-    <div class="preview"><canvas id="previewCanvas" aria-label="Your Dobee, live 3D preview"></canvas><small class="spinhint">Drag to spin</small><div class="plate"><small>YOUR DOBEE</small><b id="plateName">Dobee</b><span id="plateLine"></span></div></div>
-    <div class="panel">
-      <div class="eyebrow">DOBEE LOBEE</div>
-      <h1>DOBEES</h1>
-      <h2>Create your Dobee</h2>
-      <p>In the gods’ coliseum at Planet’s Edge, four Dobees fight for one blessing: the power to mess with universes. 100 HP, one life, last Dobee standing.</p>
-      <label for="power">Spell style</label>
-      <input id="power" type="range" min="0" max="100" value="50">
-      <div class="ends"><span>Quick charge</span><span>Hard tap</span></div>
-      <p id="stats"></p>
-
-      <div class="opt-label">Helmet color <span class="hint">✦ = Credits · win to unlock more</span></div>
-      <div class="swatches" id="maskColors"></div>
-      <div class="opt-label">Helmet skin</div>
-      <div class="jumps" id="helmets"></div>
-      <div class="opt-label">Armor skin</div>
-      <div class="jumps" id="skins"></div>
-      <div class="opt-label">Scepter <span class="hint">cosmetic · identical gameplay</span></div>
-      <div class="jumps" id="staffModels"></div>
-      <div class="swatches" id="staffColors"></div>
-      <div class="opt-label">Universe <span class="hint">your planet in the sky · winners are blessed with new ones</span></div>
-      <div class="jumps" id="universes"></div>
-      <div class="opt-label">Universe traits</div>
-      <div class="jumps" id="traits"></div>
-      <div class="opt-label">Jump style <span class="hint">cosmetic · same jump physics</span></div>
-      <div class="jumps" id="jumpStyles"></div>
-
-      <div class="opt-label">Arena</div>
-      <div class="seg" id="arena">
-        <button data-v="field" class="on"><b>Football Field</b><small>hills · tower · food trucks</small></button>
-        <button data-v="neo"><b>Neo Skyway</b><small>smooth futuristic tiers</small></button>
+    <!-- v11 Fortnite-style home: your Dobee big in the middle, top bar (season pass + currencies + settings), side menu, big PLAY -->
+    <div class="preview" id="homeStage"><canvas id="previewCanvas" aria-label="Your Dobee, live 3D preview (drag to spin)"></canvas></div>
+    <header class="topbar">
+      <button class="tb-pass" id="tbPass" aria-label="Season pass progress"><span class="lvl"><small>LV</small><b id="tbLevel">0</b></span><span class="tb-bar"><i id="tbFill"></i></span><small id="tbSeason">Season 1</small></button>
+      <div class="tb-cur">
+        <span class="chipc tok" title="Tokens">◆ <b id="tbTokens">0</b></span>
+        <span class="chipc cred" title="Credits">✦ <b id="tbCredits">0</b></span>
+        <button class="gear" id="goSettings" aria-label="Settings">⚙</button>
       </div>
-      <div class="opt-label">Map size</div>
-      <div class="seg" id="map">
-        <button data-v="small" class="on"><b>Small</b><small>100×44 m</small></button>
-        <button data-v="medium"><b>Medium</b><small>154×68 m</small></button>
-        <button data-v="large"><b>Large</b><small>220×98 m · two fields</small></button>
+    </header>
+    <nav class="homenav" aria-label="Main menu">
+      <button data-screen="customize" class="hn cust"><i>🎨</i><b>Customize</b></button>
+      <button data-screen="store" class="hn store"><i>🛍️</i><b>Store</b></button>
+      <button data-screen="rewards" class="hn rew"><i>🎁</i><b>Rewards</b><em id="rewBadge" hidden>0</em></button>
+      <button data-screen="seasons" class="hn sea"><i>🏆</i><b>Seasons</b></button>
+    </nav>
+    <div class="plate"><small>YOUR DOBEE</small><b id="plateName">Dobee</b><span id="plateLine"></span></div>
+    <div class="playbar">
+      <div class="pick">
+        <div class="seg mini" id="arena"><button data-v="field" class="on"><b>Field</b></button><button data-v="neo"><b>Neo</b></button></div>
+        <div class="seg mini" id="map"><button data-v="small" class="on"><b>S</b></button><button data-v="medium"><b>M</b></button><button data-v="large"><b>L</b></button></div>
       </div>
+      <button id="goPractice" class="play"><b>PLAY</b><small id="playLine">Quick match · vs 3 bots</small></button>
+    </div>
 
-      <div class="opt-label">Seasons · Division Rivals</div>
-      <div id="seasonCard" class="season-card"></div>
-      <div class="opt-label">Shape the universe <span class="hint">weekly planet color vote · winners only</span></div>
-      <div id="voteCard" class="vote-card"></div>
-      <div class="opt-label">Play <span class="hint">4-Dobee free-for-all · one life · last one standing</span></div>
-      <div class="menu">
-        <button id="goSeasons"><b>Seasons</b><small id="seasonLine">Free · Division 10</small></button>
-        <button id="goPractice"><b>Practice</b><small>Free · vs 3 bots</small></button>
-        <button id="goWager"><b>Wager Match</b><small>Practice coins</small></button>
+    <div id="homeToast" hidden></div>
+    <div class="screen side" id="scr-customize" hidden>
+      <div class="scr-head"><button class="back" aria-label="Back">←</button><h2>Customize</h2></div>
+      <div class="scr-body">
+        <div class="opt-label">Helmet color <span class="hint">✦ = Credits</span></div>
+        <div class="swatches" id="maskColors"></div>
+        <div class="opt-label">Helmet skin</div><div class="jumps" id="helmets"></div>
+        <div class="opt-label">Armor skin</div><div class="jumps" id="skins"></div>
+        <div class="opt-label">Scepter <span class="hint">cosmetic</span></div><div class="jumps" id="staffModels"></div><div class="swatches" id="staffColors"></div>
+        <div class="opt-label">Jump style</div><div class="jumps" id="jumpStyles"></div>
+        <div class="opt-label">Universe <span class="hint">your planet in the sky</span></div><div class="jumps" id="universes"></div>
+        <div class="opt-label">Universe traits</div><div class="jumps" id="traits"></div>
+        <label for="power" class="opt-label">Spell style</label>
+        <input id="power" type="range" min="0" max="100" value="50">
+        <div class="ends"><span>Quick charge</span><span>Hard tap</span></div>
+        <p id="stats" class="fine"></p>
       </div>
-      <div class="wallet"><span class="cred">✦</span><b id="credits">0</b><span>Credits</span><button id="openShop">Store</button><button id="buyCredits" class="ghost">Get Credits</button></div>
-      <div class="wallet"><span class="coin">◉</span><b id="coins">0</b><span>practice coins (wager only)</span><button id="buy" class="ghost">Free coins</button></div>
-      <div class="wallet"><span class="tok">◆</span><b id="tokens">0</b><span>Tokens <small id="tokSplit">earned 0 · bought 0</small></span><button id="openMarket">Universe Market</button><button id="buyTokens" class="ghost">Get Tokens</button></div>
-      <small id="s2tag" class="fine" hidden>Season 2 preview is on: Switch Spell (Staff burst ⇄ Shockwave) appears in matches.</small>
+    </div>
+
+    <div class="screen" id="scr-store" hidden>
+      <div class="scr-head"><button class="back" aria-label="Back">←</button><h2>Store</h2><span class="hint">cosmetics only · nothing changes gameplay</span></div>
+      <div class="scr-body">
+        <div class="wallets">
+          <div class="wallet"><span class="cred">✦</span><b id="credits">0</b><span>Credits</span><button id="buyCredits" class="ghost">Get Credits</button></div>
+          <div class="wallet"><span class="tok">◆</span><b id="tokens">0</b><span>Tokens <small id="tokSplit">earned 0 · bought 0</small></span><button id="openMarket" class="ghost">Universe Market</button><button id="buyTokens" class="ghost">Get Tokens</button></div>
+          <div class="wallet"><span class="coin">◉</span><b id="coins">0</b><span>Practice coins</span><button id="buy" class="ghost">Free coins</button></div>
+        </div>
+        <div id="shopItems"></div>
+      </div>
+    </div>
+
+    <div class="screen" id="scr-rewards" hidden>
+      <div class="scr-head"><button class="back" aria-label="Back">←</button><h2>Rewards</h2><span class="hint" id="passLine">Season pass · free track</span></div>
+      <div class="scr-body"><div class="passbar"><i id="passFill"></i></div><div id="passTrack" class="track"></div></div>
+    </div>
+
+    <div class="screen" id="scr-seasons" hidden>
+      <div class="scr-head"><button class="back" aria-label="Back">←</button><h2>Seasons</h2><span class="hint">Division Rivals · unwagered</span></div>
+      <div class="scr-body cols">
+        <div>
+          <div id="seasonCard" class="season-card"></div>
+          <div class="menu">
+            <button id="goSeasons"><b>Play Seasons</b><small id="seasonLine">Free · Division 10</small></button>
+            <button id="goWager"><b>Wager Match</b><small>Practice coins</small></button>
+          </div>
+        </div>
+        <div><div class="opt-label">Shape the universe <span class="hint">weekly vote · winners only</span></div><div id="voteCard" class="vote-card"></div></div>
+      </div>
+    </div>
+
+    <div class="screen" id="scr-settings" hidden>
+      <div class="scr-head"><button class="back" aria-label="Back">←</button><h2>Settings</h2></div>
+      <div class="scr-body settings">
+        <label class="set"><span>Look sensitivity</span><input type="range" id="setSens" min="0.3" max="2.5" step="0.1"></label>
+        <label class="set"><span>Invert look up/down</span><input type="checkbox" id="setInvert"></label>
+        <label class="set"><span>Sound effects</span><input type="checkbox" id="setSfx"></label>
+        <label class="set"><span>Music</span><input type="checkbox" id="setMusic"></label>
+        <label class="set"><span>Graphics style</span><select id="setStyle"><option value="toon">Toon (new)</option><option value="classic">Classic</option></select></label>
+        <small id="s2tag" class="fine" hidden>Season 2 preview is on: Switch Spell appears in matches.</small>
+      </div>
     </div>
   </section>
 
@@ -147,7 +178,6 @@
 <dialog id="shop">
   <h3>Store <small class="hint">✦ Credits · cosmetic only</small></h3>
   <p class="demo">Universes, universe traits, armor skins, helmet skins, colors and scepters. Looks only: nothing changes gameplay. You start with one of each; winning a match blesses you with a new Universe and unlocks another item.</p>
-  <div id="shopItems"></div>
   <div class="row"><button id="shopCredits" class="ghost">Get Credits</button><button id="closeShop" class="ghost">Close</button></div>
 </dialog>
 <dialog id="store">
