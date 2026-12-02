@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#090e19">
+<title>Dobee Lobee · Planet's Edge</title>
+  <script type="module" crossorigin src="./assets/index-BkyOFIQg.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CCjyrlKB.css">
+</head>
+<body>
+<div id="splash">
+  <img id="keyart" alt="A Dobee on the cliff at Planet's Edge">
+  <div class="splash-ui">
+    <div class="eyebrow">PLANET’S EDGE</div>
+    <div class="logo">DOBEE LOBEE</div>
+    <button id="tap">Tap to play</button>
+    <small id="loading">Loading…</small>
+  </div>
+</div>
+<main>
+  <section id="setup" hidden>
+    <div class="preview"><canvas id="previewCanvas" aria-label="Your Dobee, live 3D preview"></canvas><small class="spinhint">Drag to spin</small></div>
+    <div class="panel">
+      <div class="eyebrow">DOBEE LOBEE</div>
+      <h1>DOBEES</h1>
+      <h2>Create your Dobee</h2>
+      <p>At Planet’s Edge, a staff burst can send a rival clean off the cliff. Choose the burst you’ll spawn with.</p>
+      <label for="power">Staff burst strength</label>
+      <input id="power" type="range" min="0" max="100" value="35">
+      <div class="ends"><span>Quick flick</span><span>Heavy blast</span></div>
+      <p id="stats"></p>
+
+      <div class="opt-label">Mask</div>
+      <div class="swatches" id="maskColors"></div>
+      <div class="seg small" id="maskShape"></div>
+      <div class="opt-label">Armor</div>
+      <div class="swatches" id="armorColors"></div>
+      <div class="opt-label">Jump style <span class="hint">cosmetic · same jump physics</span></div>
+      <div class="jumps" id="jumpStyles"></div>
+
+      <div class="opt-label">Map</div>
+      <div class="seg" id="map">
+        <button data-v="small" class="on"><b>Small</b><small>16×10 m</small></button>
+        <button data-v="medium"><b>Medium</b><small>50×25 m</small></button>
+        <button data-v="large"><b>Large</b><small>96×48 m</small></button>
+      </div>
+
+      <div class="opt-label">Play <span class="hint">4-Dobee free-for-all · last one standing</span></div>
+      <div class="menu">
+        <button id="goSeasons"><b>Seasons</b><small id="seasonLine">Free · Division 10</small></button>
+        <button id="goPractice"><b>Practice</b><small>Free · vs 3 bots</small></button>
+        <button id="goWager"><b>Wager Match</b><small>Practice coins</small></button>
+      </div>
+      <div class="wallet"><span class="coin">◉</span><b id="coins">0</b><span>practice coins</span><button id="buy" class="ghost">Free coins</button></div>
+    </div>
+  </section>
+
+  <section id="lobby" hidden>
+    <div class="panel">
+      <div class="eyebrow">DOBEE LOBEE · WAGER LOBBY</div>
+      <h2>Planet’s Edge · <span id="lobbyMap"></span></h2>
+      <div class="fund"><div class="fundbar"><i id="fundFill"></i></div><small id="fundText"></small></div>
+      <div id="seats"></div>
+      <label for="entry">Your entry</label>
+      <input id="entry" type="range" min="50" max="1000" step="50" value="100">
+      <div class="ends"><span>◉ 50</span><span id="entryMax">◉ 1,000</span></div>
+      <p id="quote" class="quote"></p>
+      <small class="fine">Practice coins only. Entry size never changes gameplay. Winner gets their entry back plus min(rival entry, winner entry) from each rival; rivals keep the rest. Coins above the second-largest entry are unmatched and released when the lobby locks. No fee.</small>
+      <div class="row"><button id="ready">Ready</button><button id="reroll" class="ghost">New rivals</button><button id="leaveLobby" class="ghost">Back</button></div>
+    </div>
+  </section>
+  <section id="game" hidden>
+    <div id="hud"><b>PLANET’S EDGE</b><span id="score"></span><button id="edit">Edit Dobee</button></div>
+    <div id="stage">
+      <canvas id="field" aria-label="Dobees cliff arena"></canvas>
+      <div id="chips"></div>
+      <canvas id="radar" width="120" height="64" hidden></canvas>
+      <div id="banner" hidden></div>
+      <div id="stick"><div id="knob"></div></div>
+      <div id="actions">
+        <button data-act="jump">Jump</button>
+        <button data-act="dash">Dash</button>
+        <button data-act="cast" class="burst">Burst</button>
+      </div>
+    </div>
+    <div id="result" hidden></div>
+    <small class="keys">Move with WASD / arrow keys · Space to jump up to three times · Shift to dash · F to cast. Ring out rivals; each Dobee has three lives. Last Dobee standing wins.</small>
+  </section>
+</main>
+
+<dialog id="store">
+  <h3>Practice coins</h3>
+  <p class="demo">Prototype only: practice coins are free, have no cash value and can’t be withdrawn or transferred. Buying coins is not in this build.</p>
+  <div class="packs">
+    <button data-coins="500"><b>◉ 500</b><span>Free</span></button>
+    <button data-coins="1000"><b>◉ 1,000</b><span>Free</span></button>
+  </div>
+  <button id="closeStore" class="ghost">Close</button>
+</dialog>
+</body>
+</html>
