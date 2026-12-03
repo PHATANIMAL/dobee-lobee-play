@@ -4,7 +4,7 @@ services:
     name: dobee-lobee-server
     runtime: node
     plan: free
-    region: oregon
+    region: virginia
     rootDir: server
     buildCommand: npm ci
     startCommand: node index.js
