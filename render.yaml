@@ -1,0 +1,17 @@
+# Dobee Lobee online game server (Colyseus, authoritative sim). Free web service; WebSockets supported.
+services:
+  - type: web
+    name: dobee-lobee-server
+    runtime: node
+    plan: free
+    region: oregon
+    rootDir: server
+    buildCommand: npm ci
+    startCommand: node index.js
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: ALLOWED_ORIGINS
+        value: https://phatanimal.github.io
+      - key: NODE_VERSION
+        value: "20"

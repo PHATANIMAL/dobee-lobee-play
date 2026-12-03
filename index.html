@@ -6,8 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#090e19">
 <title>Dobee Lobee · Planet's Edge</title>
-  <script type="module" crossorigin src="./assets/index-CKYu8fr2.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-B_P9eYH_.css">
+  <script type="module" crossorigin src="./assets/index-BWTJCb4r.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BCr2L7J8.css">
 </head>
 <body>
 <div id="splash">
@@ -35,6 +35,7 @@
       <button data-screen="store" class="hn store"><i>🛍️</i><b>Store</b></button>
       <button data-screen="rewards" class="hn rew"><i>🎁</i><b>Rewards</b><em id="rewBadge" hidden>0</em></button>
       <button data-screen="seasons" class="hn sea"><i>🏆</i><b>Seasons</b></button>
+      <button data-screen="friends" class="hn fr" id="goFriends"><i>👥</i><b>Play with a friend</b></button>
     </nav>
     <div class="plate"><small>YOUR DOBEE</small><b id="plateName">Dobee</b><span id="plateLine"></span></div>
     <div class="playbar">
@@ -92,6 +93,32 @@
           </div>
         </div>
         <div><div class="opt-label">Shape the universe <span class="hint">weekly vote · winners only</span></div><div id="voteCard" class="vote-card"></div></div>
+      </div>
+    </div>
+
+    <div class="screen" id="scr-friends" hidden>
+      <div class="scr-head"><button class="back" aria-label="Back">←</button><h2>Play with a friend</h2><span class="hint">online · up to 4 players · bots fill empty seats</span></div>
+      <div class="scr-body cols">
+        <div>
+          <label class="opt-label" for="frName">Your name</label>
+          <input id="frName" class="fr-input" maxlength="12" autocomplete="nickname" placeholder="Your name">
+          <div class="menu" id="frMenu">
+            <button id="frCreate"><b>Create room</b><small>Get a code to share</small></button>
+            <button id="frJoinBtn"><b>Join room</b><small>Enter your friend's code</small></button>
+          </div>
+          <div id="frJoin" class="fr-join" hidden><input id="frCode" class="fr-input code" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="CODE" aria-label="Room code"><button id="frGo">Join</button></div>
+          <p id="frStatus" class="fr-status" role="status" aria-live="polite"></p>
+          <div id="frOffline" class="fr-offline" hidden><button id="frPlayOffline" class="ghost">Play offline vs bots</button><button id="frRetry" class="ghost">Try again</button></div>
+        </div>
+        <div id="frRoom" hidden>
+          <div class="fr-code"><small>ROOM CODE</small><b id="frCodeBig">----</b><span id="frMapLine"></span></div>
+          <button id="frStart" class="play"><b>PLAY</b><small>Bots fill the empty seats</small></button>
+          <p id="frWait" class="fr-status" hidden>Waiting for the host to press PLAY…</p>
+          <div class="fr-link"><input id="frLink" class="fr-input" readonly aria-label="Invite link"><button id="frCopy" class="ghost">Copy link</button><button id="frShare" class="ghost">Share</button></div>
+          <div class="opt-label">In the lobby</div>
+          <div id="frPlayers" class="fr-players"></div>
+          <button id="frLeave" class="ghost">Leave room</button>
+        </div>
       </div>
     </div>
 
