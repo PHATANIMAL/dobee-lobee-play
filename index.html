@@ -6,8 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#090e19">
 <title>Dobee Lobee · Planet's Edge</title>
-  <script type="module" crossorigin src="./assets/index-BgDEXpG8.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BeQm8wXn.css">
+  <script type="module" crossorigin src="./assets/index-SD-Rw5Sr.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DrMOzxJs.css">
 </head>
 <body>
 <div id="splash">
@@ -100,16 +100,27 @@
       <div class="scr-head"><button class="back" aria-label="Back">←</button><h2>Play with a friend</h2><span class="hint">online · up to 4 players · bots fill empty seats</span></div>
       <div class="scr-body cols">
         <div>
-          <label class="opt-label" for="frName">Your name</label>
-          <input id="frName" class="fr-input" maxlength="12" autocomplete="nickname" placeholder="Your name">
-          <div class="menu" id="frMenu">
+          <div class="fr-mode" id="frMode" role="group" aria-label="How to play">
+            <button type="button" id="frModeOnline" aria-pressed="true"><b>Online</b><small>room code</small></button>
+            <button type="button" id="frModeCouch" aria-pressed="false"><b>Couch Co-op</b><small>2 controllers · 1 screen</small></button>
+          </div>
+          <div id="frCouch" class="fr-couch" hidden>
+            <div class="couch-seats">
+              <div class="couch-seat" id="couchP1" data-seat="0"><em>P1</em><b>Press <kbd>A</kbd> to join</b><small>or use keyboard / touch</small><button type="button" class="ghost couch-kb" id="couchKb">Keyboard / touch</button><button type="button" class="couch-x" id="couchLeave0" aria-label="Leave P1 seat" hidden>×</button></div>
+              <div class="couch-seat" id="couchP2" data-seat="1"><em>P2</em><b>Press <kbd>A</kbd> to join</b><small>on a second controller</small><button type="button" class="couch-x" id="couchLeave1" aria-label="Leave P2 seat" hidden>×</button></div>
+            </div>
+            <p id="couchStatus" class="fr-status" role="status" aria-live="polite"></p>
+          </div>
+          <label class="opt-label fr-online" for="frName">Your name</label>
+          <input id="frName" class="fr-input fr-online" maxlength="12" autocomplete="nickname" placeholder="Your name">
+          <div class="menu fr-online" id="frMenu">
             <button id="frCreate"><b>Create room</b><small>Get a code to share</small></button>
             <button id="frJoinBtn"><b>Join room</b><small>Enter your friend's code</small></button>
           </div>
-          <div id="frJoin" class="fr-join" hidden><input id="frCode" class="fr-input code" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="CODE" aria-label="Room code"><button id="frGo">Join</button></div>
-          <p id="frStatus" class="fr-status" role="status" aria-live="polite"></p>
-          <div id="frOffline" class="fr-offline" hidden><button id="frPlayOffline" class="ghost">Play offline vs bots</button><button id="frRetry" class="ghost">Try again</button></div>
-          <div class="fr-chat" id="frChat" hidden>
+          <div id="frJoin" class="fr-join fr-online" hidden><input id="frCode" class="fr-input code" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="CODE" aria-label="Room code"><button id="frGo">Join</button></div>
+          <p id="frStatus" class="fr-status fr-online" role="status" aria-live="polite"></p>
+          <div id="frOffline" class="fr-offline fr-online" hidden><button id="frPlayOffline" class="ghost">Play offline vs bots</button><button id="frRetry" class="ghost">Try again</button></div>
+          <div class="fr-chat fr-online" id="frChat" hidden>
             <button type="button" id="frChatToggle" class="fr-chat-toggle" aria-expanded="true" aria-controls="frChatPanel">Chat<span id="frChatBadge" class="fr-chat-badge" hidden>0</span></button>
             <div id="frChatPanel">
               <div id="frChatLog" class="fr-chat-log" role="log" aria-live="polite"></div>
@@ -120,7 +131,7 @@
             </div>
           </div>
         </div>
-        <div id="frRoom" hidden>
+        <div id="frRoom" class="fr-online" hidden>
           <div class="fr-code"><small>ROOM CODE</small><b id="frCodeBig">----</b><span id="frMapLine"></span></div>
           <button id="frStart" class="play"><b>PLAY</b><small id="frStartHint">Just the players in the room</small></button>
           <p id="frWait" class="fr-status" hidden>Waiting for the host to press PLAY…</p>
@@ -135,6 +146,17 @@
           <div class="opt-label">In the lobby</div>
           <div id="frPlayers" class="fr-players"></div>
           <button id="frLeave" class="ghost">Leave room</button>
+        </div>
+        <div id="frCouchSide" class="fr-couch-side" hidden>
+          <button id="couchStart" class="play" disabled><b>PLAY</b><small id="couchStartHint">Press A on a controller to join</small></button>
+          <div class="fr-bots" id="couchBotsRow">
+            <div><b>Bots</b><small id="couchBotsHint">Off — just P1 and P2</small></div>
+            <div class="fr-toggle" id="couchBots" role="group" aria-label="Bots">
+              <button type="button" id="couchBotsOff" aria-pressed="true">Off</button>
+              <button type="button" id="couchBotsOn" aria-pressed="false">On</button>
+            </div>
+          </div>
+          <small class="couch-help">Each player: left stick move · right stick look · RT tap = bolt, hold = charge, release = fire · A jump · B/LT dodge · Start menu. Split screen: side by side in landscape, stacked in portrait.</small>
         </div>
       </div>
     </div>
@@ -191,6 +213,15 @@
       <button data-act="dash" class="dodgebtn">Dodge</button>
     </div>
     <button id="switchSpell" data-act="switch" hidden>⇄ <span id="spellName">Staff burst</span></button>
+    <div id="coopHud" hidden>
+      <div class="coop-seat" id="coopS0"><em class="coop-tag">P1</em><div class="coop-msg" id="coopMsg0" hidden></div></div>
+      <div class="coop-seat" id="coopS1"><em class="coop-tag">P2</em>
+        <div class="coop-cross" id="p2Cross"></div>
+        <div class="coop-charge" id="p2Charge" hidden><b id="p2ChargeNum">5</b><i><s id="p2ChargeFill"></s></i></div>
+        <div class="coop-hp" id="p2Hp"><i id="p2HpFill"></i><span id="p2HpNum">100 HP</span></div>
+        <div class="coop-msg" id="coopMsg1" hidden></div>
+      </div>
+    </div>
     <div id="victoryTitle" class="victory-banner" hidden>VICTORY</div>
     <div id="result" hidden></div>
     <button id="backArrow" hidden aria-label="Back to main menu">←<span>Menu</span></button>
