@@ -6,8 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#090e19">
 <title>Dobee Lobee · Planet's Edge</title>
-  <script type="module" crossorigin src="./assets/index-vHXATUeN.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DUikc4lN.css">
+  <script type="module" crossorigin src="./assets/index-B8VdBJNa.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-eis1rpqN.css">
 </head>
 <body>
 <div id="splash">
@@ -112,9 +112,16 @@
         </div>
         <div id="frRoom" hidden>
           <div class="fr-code"><small>ROOM CODE</small><b id="frCodeBig">----</b><span id="frMapLine"></span></div>
-          <button id="frStart" class="play"><b>PLAY</b><small>Bots fill the empty seats</small></button>
+          <button id="frStart" class="play"><b>PLAY</b><small id="frStartHint">Just the players in the room</small></button>
           <p id="frWait" class="fr-status" hidden>Waiting for the host to press PLAY…</p>
           <div class="fr-link"><input id="frLink" class="fr-input" readonly aria-label="Invite link"><button id="frCopy" class="ghost">Copy link</button><button id="frShare" class="ghost">Share</button></div>
+          <div class="fr-bots" id="frBotsRow">
+            <div><b>Bots</b><small id="frBotsHint">Off — just the players in the room</small></div>
+            <div class="fr-toggle" id="frBots" role="group" aria-label="Bots">
+              <button type="button" id="frBotsOff" aria-pressed="true">Off</button>
+              <button type="button" id="frBotsOn" aria-pressed="false">On</button>
+            </div>
+          </div>
           <div class="opt-label">In the lobby</div>
           <div id="frPlayers" class="fr-players"></div>
           <button id="frLeave" class="ghost">Leave room</button>
@@ -162,7 +169,9 @@
     <canvas id="radar" width="120" height="64" hidden></canvas>
     <div id="banner" hidden></div>
     <div class="stick" id="moveStick"><div class="knob"></div><span>MOVE</span></div>
-    <!-- whole screen (except the stick + buttons on top): drag = look, tap = shoot at the point, hold = charge (keeps charging after you lift), next tap = fire there -->
+    <div class="stick" id="lookStick"><div class="knob"></div><span>LOOK</span></div>
+    <!-- look stick: drag = yaw/pitch, tap = bolt at the reticle, hold = charge, release = fire charged blast at the reticle.
+         Off-stick (look zone): drag = look, tap = shoot at the point, hold = charge (stays armed), next tap = fire there -->
     <div id="lookZone" aria-label="Look, tap to shoot, hold to charge"></div>
     <div id="crosshair"></div>
     <div id="readyTag" hidden></div>

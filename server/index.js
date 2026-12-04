@@ -1,5 +1,5 @@
 // Dobee Lobee online server: Colyseus rooms running the pure-JS sim (sim.js) authoritatively.
-// Private friend rooms with a 4-letter code (the Colyseus roomId). Up to 4 humans; the sim's bot AI fills empty seats.
+// Private friend rooms with a 4-letter code (the Colyseus roomId). Up to 4 humans. Bots default OFF (a 2-human room is a 1v1); the host can turn them on to fill empty seats.
 // Clients send inputs only; the server steps the sim at 60 Hz and sends per-client snapshots at 20 Hz.
 import http from 'node:http';
 import { Server, Room, matchMaker } from '@colyseus/core';
@@ -35,12 +35,12 @@ class DobeeRoom extends Room {
   onCreate(options) {
     const code = newCode(); if (!code) throw new Error('no free room code'); this.roomId = code; this.code = code;
     this.autoDispose = true; this.phase = 'lobby'; this.players = new Map();   // sessionId -> { name, look, power, slot, host, ready }
-    this.size = MAPS[options.size] ? options.size : 'small'; this.arena = THEMES[options.arena] ? options.arena : 'field';
+    this.size = MAPS[options.size] ? options.size : 'small'; this.arena = THEMES[options.arena] ? options.arena : 'field'; this.bots = false;
     this.botLooks = Array.isArray(options.botLooks) ? options.botLooks.map(sanitizeLook).filter(Boolean).slice(0, 4) : [];
     this.setMetadata({ code, phase: 'lobby' });
     this.onMessage('in', (c, msg) => this.onInput(c, msg));
     this.onMessage('start', c => { const p = this.players.get(c.sessionId); if (p?.host && this.phase === 'lobby') this.startMatch(); });
-    this.onMessage('settings', (c, msg) => { const p = this.players.get(c.sessionId); if (!p?.host || this.phase !== 'lobby') return; if (MAPS[msg?.size]) this.size = msg.size; if (THEMES[msg?.arena]) this.arena = msg.arena; this.sendLobby(); });
+    this.onMessage('settings', (c, msg) => { const p = this.players.get(c.sessionId); if (!p?.host || this.phase !== 'lobby') return; if (MAPS[msg?.size]) this.size = msg.size; if (THEMES[msg?.arena]) this.arena = msg.arena; if (typeof msg?.bots === 'boolean') this.bots = msg.bots; this.sendLobby(); });
     this.onMessage('look', (c, msg) => { const p = this.players.get(c.sessionId); if (!p || this.phase !== 'lobby') return; const l = sanitizeLook(msg?.look); if (l) p.look = l; if (msg?.name) p.name = clean(msg.name); this.sendLobby(); });
     this.onMessage('ping', (c, msg) => c.send('pong', { t: msg?.t }));
     this.setSimulationInterval(dt => this.tick(dt / 1000), TICK * 1000);
@@ -61,7 +61,7 @@ class DobeeRoom extends Room {
       try { p.away = true; await this.allowReconnection(client, 20); p.away = false; console.log(`[room ${this.code}] ${client.sessionId} reconnected`); client.send('start', this.startMsg(client.sessionId)); return; } catch {}
     }
     this.players.delete(client.sessionId);
-    if (this.match && this.phase === 'match') { const f = this.match.f[p.slot]; if (f) { f.cpu = true; this.brains[p.slot] = this.brains[p.slot] || { delay: 0.95, dodge: 0.4, charge: 0.3, strafe: 1 }; } }
+    if (this.match && this.phase === 'match') { const i = p.mi ?? p.slot; const f = this.match.f[i]; if (f) { f.cpu = true; this.brains[i] = this.brains[i] || { delay: 0.95, dodge: 0.4, charge: 0.3, strafe: 1 }; } }
     if (p.host) { const next = [...this.players.values()].sort((a, b) => a.slot - b.slot)[0]; if (next) next.host = true; }
     console.log(`[room ${this.code}] leave ${client.sessionId} (${this.players.size} humans)`);
     this.sendLobby();
@@ -69,19 +69,24 @@ class DobeeRoom extends Room {
   onDispose() { codes.delete(this.code); console.log(`[room ${this.code}] disposed`); }
 
   lobbyMsg() {
-    return { code: this.code, phase: this.phase, size: this.size, arena: this.arena,
+    return { code: this.code, phase: this.phase, size: this.size, arena: this.arena, bots: !!this.bots,
       players: [...this.players.entries()].map(([sid, p]) => ({ sid, name: p.name, slot: p.slot, host: p.host, mask: p.look.mask })).sort((a, b) => a.slot - b.slot) };
   }
   sendLobby() { this.setMetadata({ code: this.code, phase: this.phase }); this.broadcast('lobby', this.lobbyMsg()); }
 
   startMatch() {
     if (this.phase !== 'lobby' || !this.players.size) return;
-    const map = mapOf(this.size, this.arena), humans = new Map([...this.players.values()].map(p => [p.slot, p]));
-    // distinct helmet colours: a human with a colour someone earlier already has gets a free one
+    const list = [...this.players.values()].sort((a, b) => a.slot - b.slot);
+    if (!this.bots && list.length < 2) return;   // 1v1+ needs at least two humans when bots are off
+    const map = mapOf(this.size, this.arena);
     const taken = new Set(), pool = [...this.botLooks.map(l => l.mask), ...MASKS];
-    const seats = [0, 1, 2, 3].map(i => { const h = humans.get(i); let look = h ? { ...h.look } : { ...(this.botLooks[i] || FALLBACK_LOOK(MASKS[i])) };
-      if (taken.has(look.mask)) look.mask = pool.find(m => !taken.has(m)) || look.mask; taken.add(look.mask);
-      return { slot: i, human: !!h, name: h ? h.name : BOT_NAMES[i], look, power: h ? h.power : 20 + Math.random() * 65 }; });
+    const paint = (look, i) => { look = { ...look }; if (taken.has(look.mask)) look.mask = pool.find(m => !taken.has(m)) || look.mask; taken.add(look.mask); return look; };
+    const seats = this.bots
+      ? [0, 1, 2, 3].map(i => { const h = list.find(p => p.slot === i); const look = paint(h ? h.look : (this.botLooks[i] || FALLBACK_LOOK(MASKS[i])), i);
+          return { slot: i, human: !!h, name: h ? h.name : BOT_NAMES[i], look, power: h ? h.power : 20 + Math.random() * 65 }; })
+      : list.map((h, i) => ({ slot: i, human: true, name: h.name, look: paint(h.look, i), power: h.power }));
+    if (this.bots) list.forEach(p => { p.mi = p.slot; });
+    else list.forEach((p, i) => { p.mi = i; });
     const kits = seats.map(s => loadout(s.power, map));
     this.match = newMatch(map, kits, seats.map(s => s.name), seats.map(s => !s.human), {});
     this.brains = this.match.f.map(() => ({ delay: 0.95 * (0.85 + Math.random() * 0.3), dodge: 0.4, charge: 0.3, strafe: Math.random() < 0.5 ? 1 : -1 }));
@@ -91,7 +96,7 @@ class DobeeRoom extends Room {
     for (const c of this.clients) c.send('start', this.startMsg(c.sessionId));
     console.log(`[room ${this.code}] match ${this.matchId} start: ${seats.map(s => (s.human ? 'H:' : 'B:') + s.name).join(', ')}`);
   }
-  startMsg(sid) { const p = this.players.get(sid); return { matchId: this.matchId, size: this.size, arena: this.arena, you: p ? p.slot : -1, seats: this.seats.map(s => ({ ...s, human: [...this.players.values()].some(q => q.slot === s.slot) })), seed: this.match.seed }; }
+  startMsg(sid) { const p = this.players.get(sid); return { matchId: this.matchId, size: this.size, arena: this.arena, you: p ? (p.mi ?? p.slot) : -1, seats: this.seats.map(s => ({ ...s, human: s.human })), seed: this.match.seed }; }
 
   onInput(client, msg) {
     const p = this.players.get(client.sessionId); if (!p || !msg || this.phase !== 'match') return;
@@ -104,14 +109,14 @@ class DobeeRoom extends Room {
     const m = this.match; if (this.phase !== 'match' || !m) return;
     const bySlot = new Map([...this.players.values()].map(p => [p.slot, p]));
     // queued discrete actions (jump / dash / charge / release / spell / deflect / lock) for human seats
-    for (const [slot, p] of bySlot) { const f = m.f[slot]; if (!f || f.cpu) continue;
+    for (const p of bySlot.values()) { const f = m.f[p.mi ?? p.slot]; if (!f || f.cpu) continue;
       while (p.acts.length) { const a = p.acts.shift(); if (!['jump', 'dash', 'charge', 'release', 'cast', 'spell', 'deflect', 'lock', 'unlock'].includes(a.a)) continue;
         if (a.mz && Number.isFinite(+a.mz.x) && Math.hypot(a.mz.x - f.x, a.mz.y - (f.y + 1.4), a.mz.z - f.z) < 3) f.muzzle = { x: +a.mz.x, y: +a.mz.y, z: +a.mz.z }; else f.muzzle = null;
         const arg = a.arg && Number.isFinite(+a.arg.x) ? { x: +a.arg.x, y: a.arg.y === undefined ? undefined : +a.arg.y, z: +a.arg.z } : undefined;
         act(m, f, a.a, arg); } }
     const h = dt / 2;   // same 2 substeps per frame as the offline client
     for (let k = 0; k < 2; k++) {
-      step(m, m.f.map((f, i) => { const p = bySlot.get(i); return !f.cpu && p ? (p.away ? { x: 0, z: 0 } : p.inputs) : cpu(m, f, this.brains[i], h); }), h);
+      step(m, m.f.map((f, i) => { const p = [...bySlot.values()].find(q => (q.mi ?? q.slot) === i); return !f.cpu && p ? (p.away ? { x: 0, z: 0 } : p.inputs) : cpu(m, f, this.brains[i], h); }), h);
       for (const f of m.f) f.muzzle = null;
     }
     for (const sh of m.shots) if (sh.sid === undefined) sh.sid = ++this.shotN;
