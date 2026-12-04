@@ -6,8 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#090e19">
 <title>Dobee Lobee · Planet's Edge</title>
-  <script type="module" crossorigin src="./assets/index-D5dqlx70.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-B24EXYF9.css">
+  <script type="module" crossorigin src="./assets/index-CQ3h2ig6.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-SiPEt6aT.css">
 </head>
 <body>
 <div id="splash">
@@ -168,6 +168,8 @@
         <label class="set"><span>Invert look up/down</span><input type="checkbox" id="setInvert"></label>
         <label class="set"><span>Sound effects</span><input type="checkbox" id="setSfx"></label>
         <label class="set"><span>Music</span><input type="checkbox" id="setMusic"></label>
+        <label class="set"><span>Auto fire</span><input type="checkbox" id="setAutoFire"></label>
+        <small class="fine">When auto fire is on, bolts fire at the reticle on their own at the normal rate. You can't charge (hold does nothing). On a controller, press Y or View/Select. In couch co-op each seat has its own setting.</small>
         <label class="set"><span>Graphics style</span><select id="setStyle"><option value="toon">Toon (new)</option><option value="classic">Classic</option></select></label>
         <small id="s2tag" class="fine" hidden>Season 2 preview is on: Switch Spell appears in matches.</small>
       </div>
@@ -191,16 +193,18 @@
   </section>
   <section id="game" hidden>
     <canvas id="field" aria-label="Dobees cliff arena"></canvas>
-    <div id="hud"><b>PLANET’S EDGE</b><span id="score"></span><span id="lockText"></span><button id="edit">Menu</button></div>
+    <div id="hud"><b>PLANET’S EDGE</b><span id="score"></span><span id="lockText"></span><span id="autoTag" hidden>AUTO</span><button id="edit">Menu</button></div>
     <div id="chips"></div>
     <div id="tags"></div>
     <div id="hpBar"><i id="hpFill"></i><span id="hpNum">100 HP</span></div>
     <div id="charge" hidden><div class="cn"><b id="chargeNum">5</b><small>DMG</small></div><div class="cb"><i id="chargeFill"></i><i id="chargeTick"></i></div></div>
     <div id="eventBar" hidden></div>
+    <div id="feed" class="feed" aria-live="polite"></div>
     <div id="flash"></div>
     <canvas id="radar" width="120" height="64" hidden></canvas>
     <div id="banner" hidden></div>
     <div class="stick" id="moveStick"><div class="knob"></div><span>MOVE</span></div>
+    <button type="button" id="autoFire" class="autofire" aria-pressed="false" aria-label="Auto fire">AUTO</button>
     <div class="stick" id="lookStick"><div class="knob"></div><span>LOOK</span></div>
     <!-- look stick: drag = yaw/pitch, tap = bolt at the reticle, hold = charge, release = fire charged blast at the reticle.
          Off-stick (look zone): drag = look, tap = shoot at the point, hold = charge (stays armed), next tap = fire there -->
@@ -214,8 +218,8 @@
     </div>
     <button id="switchSpell" data-act="switch" hidden>⇄ <span id="spellName">Staff burst</span></button>
     <div id="coopHud" hidden>
-      <div class="coop-seat" id="coopS0"><em class="coop-tag">P1</em><div class="coop-msg" id="coopMsg0" hidden></div></div>
-      <div class="coop-seat" id="coopS1"><em class="coop-tag">P2</em>
+      <div class="coop-seat" id="coopS0"><em class="coop-tag">P1</em><em class="coop-auto" id="coopAuto0" hidden>AUTO</em><div class="coop-msg" id="coopMsg0" hidden></div></div>
+      <div class="coop-seat" id="coopS1"><em class="coop-tag">P2</em><em class="coop-auto" id="coopAuto1" hidden>AUTO</em><div id="eventBar2" class="event-bar" hidden></div><div id="feed1" class="feed coop-feed" aria-live="polite"></div>
         <div class="coop-cross" id="p2Cross"></div>
         <div class="coop-charge" id="p2Charge" hidden><b id="p2ChargeNum">5</b><i><s id="p2ChargeFill"></s></i></div>
         <div class="coop-hp" id="p2Hp"><i id="p2HpFill"></i><span id="p2HpNum">100 HP</span></div>

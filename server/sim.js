@@ -37,6 +37,9 @@ export const POWERUPS = {
     tiny:  { name: 'TINY', dur: 15, scale: 0.6, dealt: 0.5, taken: 0.5, weight: 1, color: '#3fd6ff' },
   },
 };
+// v20: auto-fire ammo (server-authoritative). Starts at 50; each auto bolt uses 1; crates around the map give +25 and respawn.
+export const AUTO = { start: 50, pack: 25, max: 99, first: 4, every: 14, maxOnMap: 2, fallTime: 1.2, life: 26, radius: 1.15, color: '#ffcf4a' };
+export const pickupColor = k => k === 'ammo' ? AUTO.color : (POWERUPS.kinds[k]?.color || AUTO.color);
 const sizeK = f => (f.size && f.size.t > 0 ? POWERUPS.kinds[f.size.kind] : null);
 export const scaleOf = f => sizeK(f)?.scale ?? 1;
 // Global events hit everyone at once (banner + countdown). EVENTS is the guaranteed schedule; EVENT_TYPES is the
@@ -72,7 +75,7 @@ export function fighter(i, kit, map, name, isCpu) {
   const [sx, sz] = SPAWNS[i];
   const f = { i, id: 'p' + i, name, cpu: isCpu, kit, x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, fx: 1, fz: 0,
     jumps: 0, dash: 0, dashWait: 0, wind: 0, cool: 0, ground: true, hitFlash: 0, safe: 0,
-    hp: RULES.hp, size: null, charging: false, chargeT: 0, charge: 0, shotDmg: 0, alive: true, lastHit: null, kos: 0, place: 0,
+    hp: RULES.hp, size: null, charging: false, chargeT: 0, charge: 0, shotDmg: 0, autoAmmo: AUTO.start, autoShot: false, alive: true, lastHit: null, kos: 0, place: 0,
     spells: ['burst', 'wave'], active: 0, lock: null, lookId: null, lookT: 0 };
   spawn(f, map, sx, sz);
   return f;
@@ -218,16 +221,18 @@ export function lineOfSight(m, ax, ay, az, bx, by, bz) {
 const losF = (m, a, b) => lineOfSight(m, a.x, a.y + 1.4 * scaleOf(a), a.z, b.x, b.y + 1.4 * scaleOf(b), b.z);
 
 export function newMatch(map, kits, names, cpuFlags, features = {}) {
-  const m = { seed: features.seed ?? ((Math.random() * 4294967296) >>> 0), rng: rng(1234 + map.w), pickups: [], nextDrop: POWERUPS.first, schedule: (features.events || EVENTS).map(e => ({ ...e, state: 'idle' })), mods: { damage: 1, gravity: 1, speed: 1 }, map, cur: { w: map.w, d: map.d, k: 1 }, clock: 0, layout: makeLayout(map), features: { switchSpell: !!features.switchSpell }, t: 0, pause: 1.2, over: false, shots: [], events: [], elim: [], winner: null };
+  const m = { seed: features.seed ?? ((Math.random() * 4294967296) >>> 0), rng: rng(1234 + map.w), pickups: [], nextDrop: POWERUPS.first, nextAmmo: AUTO.every, schedule: (features.events || EVENTS).map(e => ({ ...e, state: 'idle' })), mods: { damage: 1, gravity: 1, speed: 1 }, map, cur: { w: map.w, d: map.d, k: 1 }, clock: 0, layout: makeLayout(map), features: { switchSpell: !!features.switchSpell }, t: 0, pause: 1.2, over: false, shots: [], events: [], elim: [], winner: null };
   m.f = kits.map((k, i) => fighter(i, k, map, names[i], cpuFlags[i]));
   for (const f of m.f) f.y = hillHeight(m.layout, f.x, f.z);   // everyone starts on top of their quadrant hill
+  for (let i = 0; i < AUTO.maxOnMap; i++) { const p = dropPickup(m, 'ammo'); if (p) p.fall = 0; }
+  m.nextAmmo = AUTO.every;
   return m;
 }
 
 // dir (optional, world XZ) steers a dodge: the client passes the move stick (camera-relative, 8-way) or, with the
 // stick neutral, the camera's backward direction. Without dir (bots, old callers) the dodge goes where you face.
 export function act(m, f, a, dir) {
-  if (f.stun > 0 && ['jump', 'dash', 'charge', 'cast', 'deflect'].includes(a)) return;   // stunned by a big hit: tumble, no actions
+  if (f.stun > 0 && ['jump', 'dash', 'charge', 'cast', 'deflect', 'autofire'].includes(a)) return;   // stunned by a big hit: tumble, no actions
   // 'cast' / 'release' take an optional world aim point { x, y, z } (tap / drag-aim raycast); 'dash' takes a direction
   if (m.over || m.pause > 0 || !f.alive) return;
   if (a === 'jump' && f.jumps < 3) { f.jumps++; f.vy = RULES.jumpV * Math.sqrt(m.mods.gravity); f.ground = false; m.events.push({ type: 'jump', id: f.id }); }
@@ -249,6 +254,11 @@ export function act(m, f, a, dir) {
     if (burstReady(m, f)) { if (f.charging) cancelCharge(m, f, 'burst'); act(m, f, 'deflect'); return; }
     if (f.charging) { act(m, f, 'release', dir); return; }
     act(m, f, 'cast', dir); return;
+  }
+  if (a === 'autofire') {
+    if ((f.autoAmmo || 0) <= 0 || f.cool > 0 || f.wind > 0) return;
+    if (f.charging) cancelCharge(m, f, 'auto');
+    f.autoShot = true; act(m, f, 'cast', dir); return;
   }
   if (a === 'switch' && m.features.switchSpell && f.wind <= 0) { f.active = 1 - f.active; m.events.push({ type: 'switch', id: f.id, spell: spellOf(m, f) }); }
   if (a === 'deflect' && (f.deflectCool || 0) <= 0) { cancelCharge(m, f, 'deflect'); f.deflect = DEFLECT.active; f.deflectCool = DEFLECT.cool; m.events.push({ type: 'deflect', id: f.id, fx: f.fx, fz: f.fz }); melee(m, f); }
@@ -274,7 +284,7 @@ function melee(m, f) {
     knock(m, t, ux, uz, k.push * kb(DEFLECT.kbDmg), DEFLECT.kbDmg, 1);
     damage(m, t, DEFLECT.dmg, f.id, t.x, t.y + 1.1 * st, t.z, k.push); m.events.push({ type: 'melee', id: f.id, tgt: t.id, x: t.x, y: t.y + 1.1 * st, z: t.z }); }
 }
-function cancelCharge(m, f, why) { if (!f.charging) return; f.charging = false; f.chargeT = 0; f.charge = 0; m.events.push({ type: 'chargecancel', id: f.id, why }); }
+export function cancelCharge(m, f, why) { if (!f.charging) return; f.charging = false; f.chargeT = 0; f.charge = 0; m.events.push({ type: 'chargecancel', id: f.id, why }); }
 export const spellOf = (m, f) => m.features.switchSpell ? f.spells[f.active] : 'burst';
 
 // angle (deg) between f's facing and the direction to o
@@ -530,6 +540,7 @@ function fire(m, f) {
   }
   m.shots.push({ owner: f.id, ...shot, r: k.radius * (1 + 2.6 * c), push: k.push * kb(dmg), dmg, life: m.map.shotLife / PACE.shot });
   m.events.push({ type: 'burst', id: f.id, dmg });
+  if (f.autoShot) { f.autoShot = false; if (dmg <= k.tap) { f.autoAmmo = Math.max(0, (f.autoAmmo || 0) - 1); m.events.push({ type: 'autoshot', id: f.id, ammo: f.autoAmmo }); } }
   f.shotDmg = 0; f.lastCool = dmg > k.tap ? CHARGE.chargedCool : CHARGE.tapCool;
 }
 
@@ -603,21 +614,30 @@ export function dropPickup(m, kind = pickKind(m), x, z) {
     if (t < 50 && m.pickups.some(p => Math.hypot(p.x - px, p.z - pz) < sep)) continue;
     if (!m.layout.boxes.some(b => Math.abs(px - b.x) < b.hx + 1 && Math.abs(pz - b.z) < b.hz + 1)) { x = px; z = pz; } }
   if (x === undefined) return null;
-  const p = { id: 'u' + (m.puid = (m.puid || 0) + 1), kind, x, z, y: hillHeight(m.layout, x, z), fall: POWERUPS.fallTime, life: POWERUPS.life };
+  const ammo = kind === 'ammo', p = { id: 'u' + (m.puid = (m.puid || 0) + 1), kind, x, z, y: hillHeight(m.layout, x, z), fall: ammo ? AUTO.fallTime : POWERUPS.fallTime, life: ammo ? AUTO.life : POWERUPS.life };
   m.pickups.push(p); m.events.push({ type: 'drop', id: p.id, kind, x, z, y: p.y, fall: p.fall }); return p;
 }
 function applyPickup(m, f, p) {
+  if (p.kind === 'ammo') {
+    const add = AUTO.pack; f.autoAmmo = Math.min(AUTO.max, (f.autoAmmo || 0) + add);
+    m.events.push({ type: 'pickup', id: f.id, pid: p.id, kind: 'ammo', name: `+${add} AUTO`, ammo: f.autoAmmo });
+    return;
+  }
   const K = POWERUPS.kinds[p.kind];
   f.size = { kind: p.kind, t: K.dur };                 // replaces GIANT/TINY you already had
   m.events.push({ type: 'pickup', id: f.id, pid: p.id, kind: p.kind, name: K.name });
 }
 function runPickups(m, dt) {
   m.nextDrop -= dt;
-  if (m.nextDrop <= 0) { m.nextDrop = m.map.dropEvery ?? POWERUPS.every; if (m.pickups.length < (m.map.pickups ?? POWERUPS.max)) dropPickup(m); }
+  const nPU = m.pickups.filter(p => p.kind !== 'ammo').length;
+  if (m.nextDrop <= 0) { m.nextDrop = m.map.dropEvery ?? POWERUPS.every; if (nPU < (m.map.pickups ?? POWERUPS.max)) dropPickup(m); }
+  m.nextAmmo = (m.nextAmmo ?? AUTO.every) - dt;
+  if (m.nextAmmo <= 0) { m.nextAmmo = AUTO.every; if (m.pickups.filter(p => p.kind === 'ammo').length < AUTO.maxOnMap) dropPickup(m, 'ammo'); }
   m.pickups = m.pickups.filter(p => {
     if (p.fall > 0) { p.fall -= dt; return true; }
     p.life -= dt; if (p.life <= 0 || !inArena(m, p.x, p.z)) { m.events.push({ type: 'pickupgone', pid: p.id }); return false; }
-    const f = m.f.find(f => f.alive && Math.hypot(f.x - p.x, f.z - p.z) < POWERUPS.radius && Math.abs(f.y - p.y) < 1.6);
+    const rad = p.kind === 'ammo' ? AUTO.radius : POWERUPS.radius;
+    const f = m.f.find(f => f.alive && Math.hypot(f.x - p.x, f.z - p.z) < rad && Math.abs(f.y - p.y) < 1.6);
     if (f) { applyPickup(m, f, p); return false; }
     return true;
   });
