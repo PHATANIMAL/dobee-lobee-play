@@ -25,6 +25,11 @@ const FSKIP = new Set(['kit', 'name', 'cpu', 'spells', 'muzzle']);
 const packF = f => { const o = {}; for (const k in f) { if (FSKIP.has(k)) continue; const v = f[k]; o[k] = v && typeof v === 'object' ? JSON.parse(JSON.stringify(v, (_, x) => R(x))) : R(v); } return o; };
 const packShot = s => { const o = {}; for (const k in s) o[k] = R(s[k]); return o; };
 
+const BAD = /\b(fuck|shit|asshole|bitch|cunt|nigger|nigga|faggot|retard|whore|slut|cock|dick|piss|bastard)[a-z]*\b/gi;
+const stripHtml = s => String(s || '').replace(/<[^>]*>/g, '').replace(/[<>]/g, '');
+const cleanChat = s => stripHtml(s).replace(/\s+/g, ' ').trim().slice(0, 140).replace(BAD, m => '*'.repeat(Math.min(8, m.length)));
+
+
 class DobeeRoom extends Room {
   maxClients = MAX_HUMANS;
   onAuth(client, options, ctx) {
@@ -36,6 +41,7 @@ class DobeeRoom extends Room {
     const code = newCode(); if (!code) throw new Error('no free room code'); this.roomId = code; this.code = code;
     this.autoDispose = true; this.phase = 'lobby'; this.players = new Map();   // sessionId -> { name, look, power, slot, host, ready }
     this.size = MAPS[options.size] ? options.size : 'small'; this.arena = THEMES[options.arena] ? options.arena : 'field'; this.bots = false;
+    this.chat = []; this.chatN = 0;
     this.botLooks = Array.isArray(options.botLooks) ? options.botLooks.map(sanitizeLook).filter(Boolean).slice(0, 4) : [];
     this.setMetadata({ code, phase: 'lobby' });
     this.onMessage('in', (c, msg) => this.onInput(c, msg));
@@ -43,6 +49,7 @@ class DobeeRoom extends Room {
     this.onMessage('settings', (c, msg) => { const p = this.players.get(c.sessionId); if (!p?.host || this.phase !== 'lobby') return; if (MAPS[msg?.size]) this.size = msg.size; if (THEMES[msg?.arena]) this.arena = msg.arena; if (typeof msg?.bots === 'boolean') this.bots = msg.bots; this.sendLobby(); });
     this.onMessage('look', (c, msg) => { const p = this.players.get(c.sessionId); if (!p || this.phase !== 'lobby') return; const l = sanitizeLook(msg?.look); if (l) p.look = l; if (msg?.name) p.name = clean(msg.name); this.sendLobby(); });
     this.onMessage('ping', (c, msg) => c.send('pong', { t: msg?.t }));
+    this.onMessage('chat', (c, msg) => this.onChat(c, msg));
     this.setSimulationInterval(dt => this.tick(dt / 1000), TICK * 1000);
     console.log(`[room ${code}] created ${this.size}/${this.arena}`);
   }
@@ -69,7 +76,7 @@ class DobeeRoom extends Room {
   onDispose() { codes.delete(this.code); console.log(`[room ${this.code}] disposed`); }
 
   lobbyMsg() {
-    return { code: this.code, phase: this.phase, size: this.size, arena: this.arena, bots: !!this.bots,
+    return { code: this.code, phase: this.phase, size: this.size, arena: this.arena, bots: !!this.bots, chat: this.chat,
       players: [...this.players.entries()].map(([sid, p]) => ({ sid, name: p.name, slot: p.slot, host: p.host, mask: p.look.mask })).sort((a, b) => a.slot - b.slot) };
   }
   sendLobby() { this.setMetadata({ code: this.code, phase: this.phase }); this.broadcast('lobby', this.lobbyMsg()); }
@@ -98,6 +105,15 @@ class DobeeRoom extends Room {
   }
   startMsg(sid) { const p = this.players.get(sid); return { matchId: this.matchId, size: this.size, arena: this.arena, you: p ? (p.mi ?? p.slot) : -1, seats: this.seats.map(s => ({ ...s, human: s.human })), seed: this.match.seed }; }
 
+  onChat(client, msg) {
+    const p = this.players.get(client.sessionId); if (!p) return;
+    const now = Date.now(); if (p.lastChat && now - p.lastChat < 1000) return;
+    const text = cleanChat(msg?.text); if (!text) return;
+    p.lastChat = now;
+    const line = { id: ++this.chatN, name: p.name, slot: p.mi ?? p.slot, text, t: now };
+    this.chat.push(line); if (this.chat.length > 80) this.chat.shift();
+    this.broadcast('chat', line);
+  }
   onInput(client, msg) {
     const p = this.players.get(client.sessionId); if (!p || !msg || this.phase !== 'match') return;
     const seq = msg.seq | 0; if (seq <= p.seq) return;
