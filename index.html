@@ -6,8 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#090e19">
 <title>Dobee Lobee · Planet's Edge</title>
-  <script type="module" crossorigin src="./assets/index-g_SFS7TO.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-Tpl4g-64.css">
+  <script type="module" crossorigin src="./assets/index-BiJotpCk.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Cy1Quo_s.css">
 </head>
 <body>
 <div id="splash">
@@ -109,6 +109,16 @@
           <div id="frJoin" class="fr-join" hidden><input id="frCode" class="fr-input code" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="CODE" aria-label="Room code"><button id="frGo">Join</button></div>
           <p id="frStatus" class="fr-status" role="status" aria-live="polite"></p>
           <div id="frOffline" class="fr-offline" hidden><button id="frPlayOffline" class="ghost">Play offline vs bots</button><button id="frRetry" class="ghost">Try again</button></div>
+          <div class="fr-chat" id="frChat" hidden>
+            <button type="button" id="frChatToggle" class="fr-chat-toggle" aria-expanded="true" aria-controls="frChatPanel">Chat<span id="frChatBadge" class="fr-chat-badge" hidden>0</span></button>
+            <div id="frChatPanel">
+              <div id="frChatLog" class="fr-chat-log" role="log" aria-live="polite"></div>
+              <form id="frChatForm" class="fr-chat-form">
+                <input id="frChatIn" class="fr-input" maxlength="140" autocomplete="off" enterkeyhint="send" placeholder="Message the room…" aria-label="Room chat">
+                <button type="submit" id="frChatSend">Send</button>
+              </form>
+            </div>
+          </div>
         </div>
         <div id="frRoom" hidden>
           <div class="fr-code"><small>ROOM CODE</small><b id="frCodeBig">----</b><span id="frMapLine"></span></div>
@@ -124,16 +134,6 @@
           </div>
           <div class="opt-label">In the lobby</div>
           <div id="frPlayers" class="fr-players"></div>
-          <div class="fr-chat" id="frChat">
-            <button type="button" id="frChatToggle" class="fr-chat-toggle" aria-expanded="true" aria-controls="frChatPanel">Chat<span id="frChatBadge" class="fr-chat-badge" hidden>0</span></button>
-            <div id="frChatPanel">
-              <div id="frChatLog" class="fr-chat-log" role="log" aria-live="polite"></div>
-              <form id="frChatForm" class="fr-chat-form">
-                <input id="frChatIn" class="fr-input" maxlength="140" autocomplete="off" enterkeyhint="send" placeholder="Message the room…" aria-label="Room chat">
-                <button type="submit" id="frChatSend">Send</button>
-              </form>
-            </div>
-          </div>
           <button id="frLeave" class="ghost">Leave room</button>
         </div>
       </div>
