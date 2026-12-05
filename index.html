@@ -6,8 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#090e19">
 <title>Dobee Lobee · Planet's Edge</title>
-  <script type="module" crossorigin src="./assets/index-CQ3h2ig6.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-SiPEt6aT.css">
+  <script type="module" crossorigin src="./assets/index-DtR24Z7V.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Cfc3pV8g.css">
 </head>
 <body>
 <div id="splash">
@@ -102,13 +102,16 @@
         <div>
           <div class="fr-mode" id="frMode" role="group" aria-label="How to play">
             <button type="button" id="frModeOnline" aria-pressed="true"><b>Online</b><small>room code</small></button>
-            <button type="button" id="frModeCouch" aria-pressed="false"><b>Couch Co-op</b><small>2 controllers · 1 screen</small></button>
+            <button type="button" id="frModeCouch" aria-pressed="false"><b>Couch Co-op</b><small>2–4 players · 1 screen</small></button>
           </div>
           <div id="frCouch" class="fr-couch" hidden>
             <div class="couch-seats">
               <div class="couch-seat" id="couchP1" data-seat="0"><em>P1</em><b>Press <kbd>A</kbd> to join</b><small>or use keyboard / touch</small><button type="button" class="ghost couch-kb" id="couchKb">Keyboard / touch</button><button type="button" class="couch-x" id="couchLeave0" aria-label="Leave P1 seat" hidden>×</button></div>
               <div class="couch-seat" id="couchP2" data-seat="1"><em>P2</em><b>Press <kbd>A</kbd> to join</b><small>on a second controller</small><button type="button" class="couch-x" id="couchLeave1" aria-label="Leave P2 seat" hidden>×</button></div>
+              <div class="couch-seat" id="couchP3" data-seat="2"><em>P3</em><b>Press <kbd>A</kbd> to join</b><small>on another controller</small><button type="button" class="couch-x" id="couchLeave2" aria-label="Leave P3 seat" hidden>×</button></div>
+              <div class="couch-seat" id="couchP4" data-seat="3"><em>P4</em><b>Press <kbd>A</kbd> to join</b><small>on another controller</small><button type="button" class="couch-x" id="couchLeave3" aria-label="Leave P4 seat" hidden>×</button></div>
             </div>
+            <p class="couch-help" id="couchJoinHelp">Playable with 2+ controllers, or 1 controller plus keyboard / touch. Bots (optional) fill empty seats up to 4.</p>
             <p id="couchStatus" class="fr-status" role="status" aria-live="polite"></p>
           </div>
           <label class="opt-label fr-online" for="frName">Your name</label>
@@ -156,7 +159,7 @@
               <button type="button" id="couchBotsOn" aria-pressed="false">On</button>
             </div>
           </div>
-          <small class="couch-help">Each player: left stick move · right stick look · RT tap = bolt, hold = charge, release = fire · A jump · B/LT dodge · Start menu. Split screen: side by side in landscape, stacked in portrait.</small>
+          <small class="couch-help">Each player: left stick move · right stick look · RT tap = bolt, hold = charge, release = fire · A jump · B/LT dodge · Start menu. 2 players: side by side in landscape, stacked in portrait. 3–4 players: a 2×2 grid (the 4th quadrant is an overview when there are 3).</small>
         </div>
       </div>
     </div>
@@ -224,6 +227,18 @@
         <div class="coop-charge" id="p2Charge" hidden><b id="p2ChargeNum">5</b><i><s id="p2ChargeFill"></s></i></div>
         <div class="coop-hp" id="p2Hp"><i id="p2HpFill"></i><span id="p2HpNum">100 HP</span></div>
         <div class="coop-msg" id="coopMsg1" hidden></div>
+      </div>
+      <div class="coop-seat" id="coopS2"><em class="coop-tag">P3</em><em class="coop-auto" id="coopAuto2" hidden>AUTO</em><div id="eventBar3" class="event-bar" hidden></div><div id="feed2" class="feed coop-feed" aria-live="polite"></div>
+        <div class="coop-cross" id="p3Cross"></div>
+        <div class="coop-charge" id="p3Charge" hidden><b id="p3ChargeNum">5</b><i><s id="p3ChargeFill"></s></i></div>
+        <div class="coop-hp" id="p3Hp"><i id="p3HpFill"></i><span id="p3HpNum">100 HP</span></div>
+        <div class="coop-msg" id="coopMsg2" hidden></div>
+      </div>
+      <div class="coop-seat" id="coopS3"><em class="coop-tag">P4</em><em class="coop-auto" id="coopAuto3" hidden>AUTO</em><div id="eventBar4" class="event-bar" hidden></div><div id="feed3" class="feed coop-feed" aria-live="polite"></div>
+        <div class="coop-cross" id="p4Cross"></div>
+        <div class="coop-charge" id="p4Charge" hidden><b id="p4ChargeNum">5</b><i><s id="p4ChargeFill"></s></i></div>
+        <div class="coop-hp" id="p4Hp"><i id="p4HpFill"></i><span id="p4HpNum">100 HP</span></div>
+        <div class="coop-msg" id="coopMsg3" hidden></div>
       </div>
     </div>
     <div id="victoryTitle" class="victory-banner" hidden>VICTORY</div>
