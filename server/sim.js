@@ -18,10 +18,20 @@ export const CHARGE = { tap: 5, step: 19, stepTime: 1, max: 100, slow: 0.5, tapC
 // Walking accelerates/decelerates (accel/decel m/s^2), reverses faster (turn x), and keeps some air control (air x).
 export const PACE = { move: 0.68, dash: 0.83, shot: 2.0, gravity: 17, jumpV: 14.2, maxFall: 16, kb: 1.0, kbLift: 0.8, padTime: 1.12,
   accel: 55, decel: 65, turn: 1.8, air: 0.45, airDrift: 0.15 };
-// v24 air-charge: hold charge while airborne to float in slow motion, then resume the saved jump/launch arc after the shot.
+// v25 air-charge rule: you get ONE charged shot per airtime. While charging or armed in the air you can still
+// air-jump (if a jump remains) and dash / dodge — those do not cancel the charge. The slow-mo float only runs
+// while that air charge is in use. The slot resets on landing, a gravity launcher, or a lift.
 export const AIR = { cap: 2.8, grav: 0.08, drift: 0.22, damp: 10, shotHold: 0.38 };
+// Stun / ragdoll: duration and fling scale with hit strength (and dmgMul, event damage, GIANT/TINY).
+// A tap is a short flinch; a full charge is a long far ragdoll; smash is medium-high. After stun, a get-up, then
+// jump/dodge immediately, plus STUN.immune seconds of stun-lock protection.
+export const STUN = { min: 0.18, max: 1.55, cap: 1.8, exp: 0.55, immune: 0.5, getup: 0.2 };
 // After you let go of a charge, the shot stays ARMED until a tap / a second RT press. Auto-fires after `time` seconds.
 export const ARM = { time: 4 };
+// v25: severe aim assist (replaces lock-on). Cone in degrees; bend 0..1 toward a visible rival at fire; curve is in-flight magnetism (deg/s).
+export const ASSIST = { cone: 36, rangeK: 1.35, bend: 0.78, curve: 12, slow: 0.45, pull: 0.55 };
+// v25 Smash melee: lunge then overhead AOE shockwave. dmg is the raw spell value (damage() then applies RULES.dmgMul, mods, GIANT/TINY).
+export const SMASH = { dmg: 25, r: 3, lunge: 4.5, cd: 2.5, lungeT: 0.18, slamT: 0.22, airLunge: 2.2, airVy: -16, kb: 2.4, hold: 0.28 };
 // Gravity launchers fling you straight up (Sahara). Distinct from perimeter pads (inward arc) and lifts (carry to a plane).
 export const LAUNCH = { vy: 28, r: 1.85, cd: 1.45 };
 // Gravity lifts: a column you step into that carries you between playable planes.
@@ -85,7 +95,7 @@ export function fighter(i, kit, map, name, isCpu) {
   const f = { i, id: 'p' + i, name, cpu: isCpu, kit, x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, fx: 1, fz: 0,
     jumps: 0, dash: 0, dashWait: 0, wind: 0, cool: 0, ground: true, hitFlash: 0, safe: 0,
     hp: RULES.hp, size: null, charging: false, armed: false, armedT: 0, chargeT: 0, charge: 0, shotDmg: 0, autoAmmo: AUTO.start, autoShot: false, alive: true, lastHit: null, kos: 0, place: 0,
-    spells: ['burst', 'wave'], active: 0, lock: null, lookId: null, lookT: 0 };
+    spells: ['burst', 'wave'], active: 0, lock: null, lookId: null, lookT: 0, smash: null, smashCd: 0, thrust: 0, airChargeUsed: false, stunImm: 0, getup: 0, stun: 0, tumble: 0 };
   spawn(f, map, sx, sz);
   return f;
 }
@@ -93,7 +103,7 @@ export function fighter(i, kit, map, name, isCpu) {
 function spawn(f, map, sx, sz) {
   f.x = sx * map.w * 0.5; f.z = sz * map.d * 0.5; f.y = 0; f.vx = f.vz = f.vy = 0;
   const l = Math.hypot(f.x, f.z) || 1; f.fx = -f.x / l; f.fz = -f.z / l;
-  f.jumps = 0; f.dash = 0; f.wind = 0; f.cool = 0.6; f.ground = true; f.charging = false; f.armed = false; f.armedT = 0; f.chargeT = 0; f.safe = RULES.respawnSafe; f.lastHit = null; f.lookId = null; f.lookT = 0;
+  f.jumps = 0; f.dash = 0; f.wind = 0; f.cool = 0.6; f.ground = true; f.charging = false; f.armed = false; f.armedT = 0; f.chargeT = 0; f.safe = RULES.respawnSafe; f.lastHit = null; f.lookId = null; f.lookT = 0; f.lock = null; f.smash = null; f.smashCd = 0; f.thrust = 0; f.airChargeUsed = false; f.stunImm = 0; f.getup = 0; f.stun = 0; f.tumble = 0; f.airHang = null;
 }
 
 export const onPlatform = (map, x, z) => Math.abs(x) <= map.w / 2 && Math.abs(z) <= map.d / 2;
@@ -363,7 +373,7 @@ function makeSaharaLayout(map) {
   L.hills.push({ kind: 'mesa', x: 0, z: 0, r: 11 * s, top: 6 * s, h: 1.5 });
   L.hills.push({ kind: 'mesa', x: -8 * s, z: 6 * s, r: 5 * s, top: 2.4 * s, h: 1.8 });
   L.hills.push({ kind: 'mesa', x: 10 * s, z: -5 * s, r: 4.6 * s, top: 2.2 * s, h: 1.6 });
-  const qx = hw * 0.68, qz = hd * 0.62, chx = 8.6 * s, chz = 6.2 * s, wallH = 3.5, tunH = 3.05, tunW = 4.2;
+  const qx = hw * 0.68, qz = hd * 0.62, chx = 8.6 * s, chz = 6.2 * s, wallH = 6.2, tunH = 3.05, tunW = 4.2;
   const quads = [
     { sx: -1, sz: 1, i: 0 },
     { sx: 1, sz: -1, i: 1 },
@@ -485,12 +495,70 @@ export function newMatch(map, kits, names, cpuFlags, features = {}) {
 
 // dir (optional, world XZ) steers a dodge: the client passes the move stick (camera-relative, 8-way) or, with the
 // stick neutral, the camera's backward direction. Without dir (bots, old callers) the dodge goes where you face.
+
+
+function resetAirCharge(f) { f.airChargeUsed = false; }
+function startAirHang(m, f) {
+  if (!f || f.ground || f.lift || f.airHang) return;
+  f.airHang = { vx: f.vx, vy: f.vy, vz: f.vz, t: 0, hold: 0, padFly: !!f.padFly, jumped: false };
+  f.airChargeUsed = true;
+  m.events.push({ type: 'aircharge', id: f.id });
+}
+
+function startSmash(m, f) {
+  if (!f.alive || (f.smashCd || 0) > 0 || f.smash) return;
+  let dx = f.fx, dz = f.fz;
+  const tgt = assistTarget(m, f, f.fx, f.fz);
+  if (tgt) {
+    const d = Math.hypot(tgt.x - f.x, tgt.z - f.z);
+    if (d < SMASH.lunge + 4 && d > 0.2) { dx = (tgt.x - f.x) / d; dz = (tgt.z - f.z) / d; }
+  }
+  const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+  const air = !f.ground;
+  f.smash = { t: 0, phase: 'lunge', dx, dz, x0: f.x, z0: f.z, y0: f.y, dist: air ? SMASH.airLunge : SMASH.lunge, air, hit: false, slamT: 0, sx: 0, sz: 0 };
+  f.smashCd = SMASH.cd; f.fx = dx; f.fz = dz; f.thrust = 0;
+  if (air) { f.vy = Math.min(f.vy, SMASH.airVy); f.ground = false; }
+  m.events.push({ type: 'smashstart', id: f.id, air: !!air, x: f.x, y: f.y, z: f.z });
+}
+function stepSmash(m, f, dt) {
+  const s = f.smash; if (!s) return;
+  s.t += dt; s.sx = 0; s.sz = 0;
+  if (s.phase === 'lunge') {
+    const u = Math.min(1, s.t / SMASH.lungeT), e = 1 - (1 - u) * (1 - u);
+    const want = s.dist * e, gone = Math.hypot(f.x - s.x0, f.z - s.z0), left = Math.max(0, want - gone);
+    const spd = left / Math.max(dt, 1e-4);
+    s.sx = s.dx * spd; s.sz = s.dz * spd;
+    if (s.air) f.vy = Math.min(f.vy, SMASH.airVy);
+    if (s.t >= SMASH.lungeT) { s.phase = 'slam'; s.slamT = 0; }
+  } else if (s.phase === 'slam') {
+    s.slamT = (s.slamT || 0) + dt;
+    if (s.air) f.vy = Math.min(f.vy, SMASH.airVy);
+    const ready = s.air ? (f.ground || s.slamT >= 0.5) : s.slamT >= SMASH.slamT;
+    if (ready && !s.hit) { s.hit = true; smashHit(m, f); }
+    if (s.hit && s.slamT >= SMASH.slamT + 0.08) f.smash = null;
+  }
+}
+function smashHit(m, f) {
+  const r = SMASH.r * scaleOf(f), dmg = SMASH.dmg;
+  m.events.push({ type: 'smash', id: f.id, x: f.x, y: f.y, z: f.z, r, dmg });
+  for (const o of m.f) {
+    if (o === f || !o.alive) continue;
+    if (sameTeam(f, o)) continue;   // smash: no friendly fire or knockback
+    const d = Math.hypot(o.x - f.x, o.z - f.z);
+    if (d > r + 0.45 * scaleOf(o)) continue;
+    if (Math.abs((o.y || 0) - (f.y || 0)) > 4.5) continue;
+    const ux = d > 0.05 ? (o.x - f.x) / d : f.fx, uz = d > 0.05 ? (o.z - f.z) / d : f.fz;
+    damage(m, o, dmg, f.id, o.x, o.y, o.z, 0.85);
+    if (o.alive) knock(m, o, ux, uz, SMASH.kb, dmg, 1, f.id);
+  }
+}
+
 export function act(m, f, a, dir) {
-  if (f.stun > 0 && ['jump', 'dash', 'charge', 'cast', 'deflect', 'autofire'].includes(a)) return;   // stunned by a big hit: tumble, no actions
+  if (f.stun > 0) return;   // stunned: no move, shoot, jump, dodge or smash until it wears off
   // 'cast' / 'release' take an optional world aim point { x, y, z } (tap / drag-aim raycast); 'dash' takes a direction
   if (m.over || m.pause > 0 || !f.alive) return;
-  if (a === 'jump' && f.jumps < 3) { f.jumps++; f.vy = RULES.jumpV * Math.sqrt(m.mods.gravity); f.ground = false; m.events.push({ type: 'jump', id: f.id }); }
-  if (a === 'dash' && f.dashWait <= 0) { cancelCharge(m, f, 'dodge');
+  if (a === 'jump' && f.jumps < 3) { f.jumps++; f.vy = RULES.jumpV * Math.sqrt(m.mods.gravity); f.ground = false; m.events.push({ type: 'jump', id: f.id }); if (f.airHang) f.airHang.jumped = true; if ((f.charging || f.armed) && !f.lift) startAirHang(m, f); }
+  if (a === 'dash' && f.dashWait <= 0) {
     const dl = dir ? Math.hypot(dir.x, dir.z) : 0; if (dl > 0.05) { f.dx = dir.x / dl; f.dz = dir.z / dl; } else { f.dx = f.fx; f.dz = f.fz; }
     f.dash = 0.17; f.dashWait = 0.65; m.events.push({ type: 'dash', id: f.id }); }
   // hold-to-charge: 'charge' on press, 'release' on let go. 'cast' = an instant tap (press + release).
@@ -500,12 +568,9 @@ export function act(m, f, a, dir) {
   if (a === 'charge' && f.cool <= 0 && f.wind <= 0 && !f.charging && !f.armed) {
     if (spellOf(m, f) === 'wave') { f.casting = 'wave'; f.wind = 0.22; m.events.push({ type: 'windup', id: f.id, spell: 'wave' }); }
     else {
+      if (!f.ground && !f.lift && f.airChargeUsed) return;   // one charged shot per airtime
       f.charging = true; f.chargeT = 0; f.charge = f.kit.tap; m.events.push({ type: 'chargestart', id: f.id, dmg: f.charge });
-      const g = groundAt(m, f.x, f.z, f.y);
-      if (!f.ground && !f.lift && (f.air > 0.06 || f.padFly || f.vy > 1 || f.y > g + 0.3)) {
-        f.airHang = { vx: f.vx, vy: f.vy, vz: f.vz, t: 0, hold: 0, padFly: !!f.padFly };
-        m.events.push({ type: 'aircharge', id: f.id });
-      }
+      if (!f.ground && !f.lift) { f.airChargeUsed = true; startAirHang(m, f); }
     }
   }
   // let go of the charge: it stays ARMED (glow + drawn-back scepter) until a tap, a second RT press, or the timeout
@@ -529,8 +594,8 @@ export function act(m, f, a, dir) {
   }
   if (a === 'switch' && m.features.switchSpell && f.wind <= 0) { f.active = 1 - f.active; m.events.push({ type: 'switch', id: f.id, spell: spellOf(m, f) }); }
   if (a === 'deflect' && (f.deflectCool || 0) <= 0) { cancelCharge(m, f, 'deflect'); f.deflect = DEFLECT.active; f.deflectCool = DEFLECT.cool; m.events.push({ type: 'deflect', id: f.id, fx: f.fx, fz: f.fz }); melee(m, f); }
-  if (a === 'lock') lockOn(m, f);
-  if (a === 'unlock' && f.lock) { f.lock = null; f.lookT = 0; m.events.push({ type: 'unlock', id: f.id }); }
+  if (a === 'lock' || a === 'unlock') { f.lock = null; }   // v25: lock-on removed; aim assist only
+  if (a === 'smash') startSmash(m, f);
 }
 // is a tap worth a burst? (rival within reach, or an enemy bolt inside the catch radius) and the burst is off cooldown
 export function burstReady(m, f, ignoreCool = false) {
@@ -548,7 +613,7 @@ function melee(m, f) {
     const dx = t.x - f.x, dz = t.z - f.z, d = Math.hypot(dx, dz), st = scaleOf(t);
     if (d > DEFLECT.reach * sf + 0.4 * st || Math.abs(t.y - f.y) > 2 * Math.max(sf, st)) continue;
     const ux = d > 0.01 ? dx / d : f.fx, uz = d > 0.01 ? dz / d : f.fz;
-    knock(m, t, ux, uz, k.push * kb(DEFLECT.kbDmg), DEFLECT.kbDmg, 1);
+    knock(m, t, ux, uz, k.push * kb(DEFLECT.kbDmg), DEFLECT.kbDmg, 1, f.id);
     damage(m, t, DEFLECT.dmg, f.id, t.x, t.y + 1.1 * st, t.z, k.push); m.events.push({ type: 'melee', id: f.id, tgt: t.id, x: t.x, y: t.y + 1.1 * st, z: t.z }); }
 }
 export function armCharge(m, f) {
@@ -559,6 +624,7 @@ export function armCharge(m, f) {
 export function fireCharged(m, f) {
   if (!f.charging && !f.armed) return;
   const dmg = f.charge || f.shotDmg || f.kit.tap;
+  if (!f.ground && !f.lift) f.airChargeUsed = true;
   f.charging = false; f.armed = false; f.armedT = 0; f.casting = 'burst'; f.shotDmg = dmg; f.wind = f.kit.wind;
   m.events.push({ type: 'windup', id: f.id, spell: 'burst', dmg });
   if (f.airHang) f.airHang.hold = AIR.shotHold;
@@ -577,26 +643,30 @@ function angleTo(f, o, ax, az) {
   const dx = o.x - f.x, dz = o.z - f.z, d = Math.hypot(dx, dz) || 1, dir = aimDir(f, ax, az);
   return Math.acos(Math.max(-1, Math.min(1, (dx * dir.x + dz * dir.z) / d))) * 180 / Math.PI;
 }
-// Lock-on button: lock the rival nearest your aim; pressing again cycles to the next one.
-export function lockOn(m, f, ax, az) {
-  const rivals = m.f.filter(o => o !== f && o.alive && !sameTeam(f, o) && losF(m, f, o)).sort((a, b) => angleTo(f, a, ax, az) - angleTo(f, b, ax, az));
-  if (!rivals.length) { f.lock = null; m.events.push({ type: 'lockfail', id: f.id }); return; }
-  const i = rivals.findIndex(o => o.id === f.lock);
-  f.lock = rivals[(i + 1) % rivals.length].id; f.lookId = f.lock; f.lookT = RULES.lockTime;
-  m.events.push({ type: 'lock', id: f.id, target: f.lock, how: 'button' });
-}
-// Auto lock-on: aiming at the same rival for RULES.lockTime seconds locks onto them.
-// ax/az (camera / look-stick forward) feed the cone even when body facing is stale (dash, windup).
+// v25: lock-on is gone. lockOn stays exported as a no-op so older tests/clients don't throw.
+export function lockOn(m, f, ax, az) { if (f) f.lock = null; }
+// Soft look: remember the best visible (LOS) non-teammate in the assist cone. Never locks, never tracks a LOCKED target.
 export function look(m, f, dt, ax = 0, az = 0) {
-  const tgt = f.lock && m.f.find(o => o.id === f.lock);
-  if (tgt) { f.losT = losF(m, f, tgt) ? 0 : (f.losT || 0) + dt; }
-  if (tgt && (sameTeam(f, tgt) || !tgt.alive || Math.hypot(tgt.x - f.x, tgt.z - f.z) > f.kit.range * 1.8 || f.losT > 0.2)) { m.events.push({ type: 'unlock', id: f.id, reason: sameTeam(f, tgt) ? 'team' : f.losT > 0.2 ? 'los' : 'range' }); f.lock = null; f.losT = 0; f.lookT = 0; f.lookId = null; }
-  let best = null, ba = RULES.lookCone;
-  for (const o of m.f) { if (o === f || !o.alive || sameTeam(f, o)) continue; if (Math.hypot(o.x - f.x, o.z - f.z) > f.kit.range * 1.25) continue; const a = angleTo(f, o, ax, az); if (a < ba && losF(m, f, o)) { ba = a; best = o; } }
-  if (!best) { f.lookId = f.lock; f.lookT = f.lock ? RULES.lockTime : 0; return; }
-  if (best.id !== f.lookId) { f.lookId = best.id; f.lookT = best.id === f.lock ? RULES.lockTime : 0; }
-  else if (f.lookT < RULES.lockTime) { f.lookT = Math.min(RULES.lockTime, f.lookT + dt);
-    if (f.lookT >= RULES.lockTime && f.lock !== best.id) { f.lock = best.id; m.events.push({ type: 'lock', id: f.id, target: best.id, how: 'auto' }); } }
+  if (f.lock) f.lock = null;
+  const tgt = assistTarget(m, f, ax, az);
+  if (!tgt) { f.lookId = null; f.lookT = 0; return; }
+  if (tgt.id !== f.lookId) { f.lookId = tgt.id; f.lookT = 0; }
+  else f.lookT = (f.lookT || 0) + dt;
+}
+export function assistTarget(m, f, ax = 0, az = 0) {
+  let best = null, ba = ASSIST.cone, bd = Infinity;
+  const range = f.kit.range * (ASSIST.rangeK || 1.25);
+  const dir = aimDir(f, ax, az);
+  for (const o of m.f) {
+    if (o === f || !o.alive || sameTeam(f, o)) continue;
+    const dx = o.x - f.x, dz = o.z - f.z, d = Math.hypot(dx, dz);
+    if (d > range || d < 0.01) continue;
+    const a = Math.acos(Math.max(-1, Math.min(1, (dx * dir.x + dz * dir.z) / d))) * 180 / Math.PI;
+    if (a >= ASSIST.cone) continue;
+    if (!losF(m, f, o)) continue;
+    if (a < ba - 0.25 || (a <= ba + 0.25 && d < bd)) { ba = a; bd = d; best = o; }
+  }
+  return best;
 }
 
 // Soft aim assist: snap facing to the nearest rival inside a 40 degree cone.
@@ -623,15 +693,14 @@ function muzzleClear(m, tip, dir, max = 1.4) {
 }
 // who the shot is aimed at (lock first, else the aim-assist pick): the burst arcs up/down toward them so high jumps aren't invincible
 function aimTarget(m, f) {
-  const lk = f.lock && m.f.find(o => o.id === f.lock && o.alive); if (lk) return lk;
+  // prefer the LOS assist pick (skips teammates); fall back to the old nearest-in-cone check for bots / tests
+  const soft = assistTarget(m, f, f.fx, f.fz); if (soft) return soft;
   let best = null, bd = Infinity;
   for (const o of m.f) { if (o === f || !o.alive || sameTeam(f, o)) continue; const dx = o.x - f.x, dz = o.z - f.z, d = Math.hypot(dx, dz);
     if (d > f.kit.range * 1.1 || d < 0.01 || (dx * f.fx + dz * f.fz) / d < Math.cos(RULES.assistCone * Math.PI / 180)) continue; if (d < bd) { bd = d; best = o; } }
   return best;
 }
 function aimAssist(m, f) {
-  const lk = f.lock && m.f.find(o => o.id === f.lock && o.alive);
-  if (lk) { const dx = lk.x - f.x, dz = lk.z - f.z, d = Math.hypot(dx, dz) || 1; f.fx = dx / d; f.fz = dz / d; return; }
   let best = null, bd = Infinity;
   for (const o of m.f) {
     if (o === f || !o.alive || sameTeam(f, o)) continue;
@@ -645,14 +714,13 @@ function aimAssist(m, f) {
 
 export function move(m, f, ix, iz, dt, ax = 0, az = 0) {   // exported for online client-side prediction
   const map = m.map, il = Math.hypot(ix, iz), al = Math.hypot(ax, az);
-  if (f.dash <= 0 && f.wind <= 0) {
-    const lk = f.lock && m.f.find(o => o.id === f.lock && o.alive);
+  if (f.dash <= 0 && f.wind <= 0 && !f.smash && !(f.stun > 0)) {
     if (al > 0.25) { f.fx = ax / al; f.fz = az / al; }                        // aim stick / mouse sets facing
-    else if (lk) { const dx = lk.x - f.x, dz = lk.z - f.z, d = Math.hypot(dx, dz) || 1; f.fx = dx / d; f.fz = dz / d; }
     else if (il > 0.15) { f.fx = ix / il; f.fz = iz / il; }
   }
+  if (f.smash) stepSmash(m, f, dt);
   const k = Math.min(il, 1);
-  const walk = map.walk * PACE.move * (f.charging ? CHARGE.slow : 1) * m.mods.speed;
+  const walk = map.walk * PACE.move * m.mods.speed;   // v25: full-speed run while charging or armed on the ground; air-charge slow-mo is the hang, not a walk multiplier
   // smooth walking: the walk velocity (wx, wz) chases the stick target with accel/decel; reversing is boosted; less in the air
   const ctl = f.stun > 0 ? 0 : 1;   // stunned: no walking until it wears off
   const tx = il > 0 ? ix / il * k * walk * ctl : 0, tz = il > 0 ? iz / il * k * walk * ctl : 0, tl = Math.hypot(tx, tz);
@@ -663,8 +731,8 @@ export function move(m, f, ix, iz, dt, ax = 0, az = 0) {   // exported for onlin
   { const dvx = tx - f.wx, dvz = tz - f.wz, dl = Math.hypot(dvx, dvz), st = acc * dt;
     if (dl <= st) { f.wx = tx; f.wz = tz; } else { f.wx += dvx / dl * st; f.wz += dvz / dl * st; } }
   const dsp = map.dash * PACE.dash * m.mods.speed;   // dodge stays snappy (walking is slower)
-  const sx = f.dash > 0 ? (f.dx ?? f.fx) * dsp : f.wx;
-  const sz = f.dash > 0 ? (f.dz ?? f.fz) * dsp : f.wz;
+  const sx = f.smash ? (f.smash.sx || 0) : f.dash > 0 ? (f.dx ?? f.fx) * dsp : f.wx;
+  const sz = f.smash ? (f.smash.sz || 0) : f.dash > 0 ? (f.dz ?? f.fz) * dsp : f.wz;
   const ox = f.x, oz = f.z;
   f.x += (sx + f.vx) * dt; f.z += (sz + f.vz) * dt;
   // ledge guard: your own walk/dodge can't carry you off the edge while grounded (knockback and jumping off still can)
@@ -695,7 +763,7 @@ export function move(m, f, ix, iz, dt, ax = 0, az = 0) {   // exported for onlin
   const ride = findLift(m, f);
   if (ride && !f.lift && f.liftCd <= 0 && !f.liftExit) {
     const mid = (ride.y0 + ride.y1) / 2;
-    f.lift = { x: ride.x, z: ride.z, y0: ride.y0, y1: ride.y1, dir: f.y >= mid - 0.4 ? -1 : 1, r: ride.r || LIFT.r };
+    f.lift = { x: ride.x, z: ride.z, y0: ride.y0, y1: ride.y1, dir: f.y >= mid - 0.4 ? -1 : 1, r: ride.r || LIFT.r }; resetAirCharge(f);
     m.events.push({ type: 'lift', id: f.id, x: ride.x, z: ride.z, dir: f.lift.dir });
   } else if (!ride && f.lift) { f.liftExit = { x: f.lift.x, z: f.lift.z, r: f.lift.r }; f.lift = null; f.liftCd = 0.25; }
   if (f.lift) {
@@ -703,22 +771,22 @@ export function move(m, f, ix, iz, dt, ax = 0, az = 0) {   // exported for onlin
     f.x += (Lft.x - f.x) * kxz; f.z += (Lft.z - f.z) * kxz; f.wx *= 0.5; f.wz *= 0.5; f.vx *= 0.5; f.vz *= 0.5;
     f.vy = Lft.dir * LIFT.speed; f.padFly = false;
   }
-  // air-charge float: heavily damp gravity and speed, slowly drift along the saved trajectory
-  const hanging = !!(f.airHang && !f.lift && !f.ground && (f.charging || f.armed || (f.airHang.hold || 0) > 0));
+  // air-charge float: only while the one air charge is in use. Jump and dash still work (dash skips the damp).
+  if (!f.ground && !f.lift && (f.charging || f.armed) && !f.airHang) startAirHang(m, f);
+  const hanging = !!(f.airHang && !f.lift && !f.ground && (f.charging || f.armed || (f.airHang.hold || 0) > 0) && f.dash <= 0);
   if (f.airHang) {
     f.airHang.t = (f.airHang.t || 0) + dt;
     if (f.airHang.hold > 0) f.airHang.hold -= dt;
   }
   if (hanging) {
-    const s = f.airHang, sl = Math.hypot(s.vx, s.vy, s.vz) || 1, speed = Math.max(0.55, sl * AIR.drift);
-    const k = Math.min(1, AIR.damp * dt);
-    f.vx += (s.vx / sl * speed - f.vx) * k;
-    f.vy += (s.vy / sl * speed - f.vy) * k;
-    f.vz += (s.vz / sl * speed - f.vz) * k;
     f.wx *= 0.85; f.wz *= 0.85;
+    f.vx *= Math.exp(-AIR.damp * 0.45 * dt);
+    f.vz *= Math.exp(-AIR.damp * 0.45 * dt);
+    // light gravity so a mid-hang jump still rises; do not lerp back onto the pre-charge arc
+    f.vy -= RULES.gravity * m.mods.gravity * AIR.grav * dt;
   }
   const old = f.y, wasGround = f.ground;
-  if (f.lift || hanging) { /* vertical motion already set */ }
+  if (f.lift || hanging) { /* vertical motion already set (lift / light hang gravity) */ }
   else { f.vy -= RULES.gravity * m.mods.gravity * dt; }
   if (!f.padFly && !hanging && !f.lift && f.vy < -PACE.maxFall) f.vy = -PACE.maxFall;       // floaty: capped fall speed (pad flights keep their exact arc)
   f.y += f.vy * dt; f.ground = false;
@@ -737,7 +805,7 @@ export function move(m, f, ix, iz, dt, ax = 0, az = 0) {   // exported for onlin
   if (f.lift && (arrivingLift || leavingLift)) {
     f.y = arrivingLift ? f.lift.y1 : Math.max(g, f.lift.y0); f.vy = 0; f.jumps = 0; f.ground = true; f.liftExit = { x: f.lift.x, z: f.lift.z, r: f.lift.r }; f.lift = null; f.padFly = false; f.liftCd = 0.25;
     if (arrivingLift && !wasGround) m.events.push({ type: 'land', id: f.id });
-  } else if (!f.lift && f.vy <= 0 && f.y <= g && old >= g - 0.6) { if (!wasGround && f.air > 0.25) m.events.push({ type: 'land', id: f.id }); f.y = g; f.vy = 0; f.jumps = 0; f.ground = true; f.padFly = false; }
+  } else if (!f.lift && f.vy <= 0 && f.y <= g && old >= g - 0.6) { if (!wasGround && f.air > 0.25) m.events.push({ type: 'land', id: f.id }); f.y = g; f.vy = 0; f.jumps = 0; f.ground = true; f.padFly = false; if (!wasGround) resetAirCharge(f); }
   f.air = f.ground ? 0 : (f.air || 0) + dt;
   if (f.airHang && (f.ground || (f.airHang.hold <= 0 && !f.charging && !f.armed))) {
     if (!f.charging && !f.armed && f.airHang.hold <= 0 && !f.ground) {
@@ -750,7 +818,7 @@ export function move(m, f, ix, iz, dt, ax = 0, az = 0) {   // exported for onlin
   f.padCd = (f.padCd || 0) - dt;
   f.launchCd = (f.launchCd || 0) - dt;
   if (f.ground && !f.lift && f.launchCd <= 0) for (const p of (m.layout.launchers || [])) if (inArena(m, p.x, p.z) && Math.hypot(f.x - p.x, f.z - p.z) < (p.r || LAUNCH.r)) {
-    f.vy = LAUNCH.vy; f.vx *= 0.25; f.vz *= 0.25; f.ground = false; f.jumps = 1; f.launchCd = LAUNCH.cd; f.padFly = true; f.wx = f.wz = 0;
+    f.vy = LAUNCH.vy; f.vx *= 0.25; f.vz *= 0.25; f.ground = false; f.jumps = 1; f.launchCd = LAUNCH.cd; f.padFly = true; f.wx = f.wz = 0; resetAirCharge(f);
     m.events.push({ type: 'launch', id: f.id, x: p.x, z: p.z }); break;
   }
   if (f.ground && f.padCd <= 0 && !f.lift && (f.launchCd || 0) < LAUNCH.cd - 0.05) for (const p of m.layout.pads) if (inArena(m, p.x, p.z) && Math.hypot(f.x - p.x, f.z - p.z) < p.r) {
@@ -767,7 +835,10 @@ export function move(m, f, ix, iz, dt, ax = 0, az = 0) {   // exported for onlin
   if (f.airHang && f.airHang.t >= AIR.cap && (f.charging || f.armed)) fireCharged(m, f);
   if (f.size) { f.size.t -= dt; if (f.size.t <= 0) { m.events.push({ type: 'sizeend', id: f.id, kind: f.size.kind }); f.size = null; } }
   f.dash -= dt; f.dashWait -= dt; f.cool -= dt; f.hitFlash -= dt; f.safe -= dt; f.deflect = Math.max(0, (f.deflect || 0) - dt); f.deflectCool = (f.deflectCool || 0) - dt;
-  if (f.stun > 0) { f.stun -= dt; if (f.stun <= 0) { f.stun = 0; f.tumble = 0; } }
+  f.smashCd = (f.smashCd || 0) - dt; if (f.thrust) f.thrust = Math.max(0, f.thrust - dt);
+  if (f.stunImm > 0) f.stunImm = Math.max(0, f.stunImm - dt);
+  if (f.getup > 0) f.getup = Math.max(0, f.getup - dt);
+  if (f.stun > 0) { f.stun -= dt; if (f.smash && !f.smash.hit) f.smash = null; if (f.stun <= 0) { f.stun = 0; f.tumble = 0; f.getup = STUN.getup; f.stunImm = STUN.immune; m.events.push({ type: 'stunend', id: f.id }); } }
 }
 // Knockback scales with the projectile's size (= charge): a tap nudges (stays grounded), a full charge launches you on a
 // big arc with a brief stun + tumble. GIANT takes 2x knockback, TINY 0.5x (same multiplier as damage taken). Splash
@@ -778,15 +849,31 @@ export const SHOT = { hitR: 0.8, sweep: 0.3, despawn: 300, killY: -60, ceil: 250
 // catchR back at its shooter, and on release it hits EVERY rival within reach (any direction): damage + outward knockback.
 //   active 0.25 s, cooldown 1 s, reach 3 m, 7 raw dmg (x1.4 = 10) + knockback like a 45-charge
 export const DEFLECT = { active: 0.25, cool: 1.0, reach: 3.0, cone: -2, dmg: 7, kbDmg: 45, catchR: 3.0, speedUp: 1.15 };
-export const KB = { tap: 0.25, max: 4.0, curve: 1.6, stunMax: 0.5, stunFrom: 0.25, sizeTaken: true, guardU: 0.3, lift: 6.5 };   // guardU: hits up to 30% charge can't push a grounded Dobee off the edge
+export const KB = { tap: 0.25, max: 4.0, curve: 1.6, stunMax: 0.5, stunFrom: 0, sizeTaken: true, guardU: 0.3, lift: 6.5 };   // guardU: hits up to 30% charge can't push a grounded Dobee off the edge
 export const kb = dmg => { const u = Math.max(0, Math.min(1, dmg / CHARGE.max)); return KB.tap + (KB.max - KB.tap) * Math.pow(u, KB.curve); };
 const kbTaken = t => KB.sizeTaken ? (sizeK(t)?.taken ?? 1) : 1;
+const hitAmp = (m, t, dmg, src) => {
+  return Math.max(0, dmg * RULES.dmgMul * (m.mods?.damage ?? 1) * (src ? (sizeK(src)?.dealt ?? 1) : 1) * (sizeK(t)?.taken ?? 1));
+};
+export function stunTime(m, t, dmg, frac = 1, src = null) {
+  src = src || (t.lastHit && m.f.find(o => o.id === t.lastHit)) || null;
+  const dealt = hitAmp(m, t, dmg, src) * frac, lo = 5 * RULES.dmgMul, hi = CHARGE.max * RULES.dmgMul;
+  const u = Math.max(0, Math.min(1, (dealt - lo) / Math.max(1e-6, hi - lo)));
+  return Math.min(STUN.cap, (STUN.min + (STUN.max - STUN.min) * Math.pow(u, STUN.exp)));
+}
 // apply a knockback impulse of strength `push` (m/s before scaling) along (ux, uz), with `frac` = falloff (1 = direct)
-function knock(m, t, ux, uz, push, dmg, frac) {
-  const hk = kbHp(t.hp) * PACE.kb * kbTaken(t), L = kb(dmg) * frac, u = Math.max(0, Math.min(1, dmg / CHARGE.max)) * frac;
-  t.vx += ux * push * hk; t.vz += uz * push * hk; t.kbU = u;
-  if (L >= 0.5) { t.vy = Math.max(t.vy, (2.2 + KB.lift * L) * PACE.kbLift * Math.min(1.5, kbTaken(t))); t.ground = false; }
-  if (u > KB.stunFrom) { t.stun = Math.max(t.stun || 0, KB.stunMax * u); t.tumble = u; m.events.push({ type: 'stun', id: t.id, t: t.stun, u }); }
+function knock(m, t, ux, uz, push, dmg, frac, by) {
+  const src = (by && m.f.find(o => o.id === by)) || (t.lastHit && m.f.find(o => o.id === t.lastHit)) || null;
+  const amp = hitAmp(m, t, dmg, src) / Math.max(1e-6, dmg * RULES.dmgMul || 1);   // event damage + GIANT/TINY on top of raw dmg
+  const hk = kbHp(t.hp) * PACE.kb * kbTaken(t) * Math.max(0.5, amp), L = kb(dmg) * frac * Math.max(0.5, amp);
+  const u = Math.max(0, Math.min(1, dmg / CHARGE.max)) * frac;
+  t.vx += ux * push * hk * (0.85 + 1.15 * u); t.vz += uz * push * hk * (0.85 + 1.15 * u); t.kbU = u;
+  if (L >= 0.35 || u >= 0.12) { t.vy = Math.max(t.vy, (2.2 + KB.lift * L) * PACE.kbLift * Math.min(1.5, kbTaken(t))); t.ground = false; }
+  const st = stunTime(m, t, dmg, frac);
+  if (st > 0 && (t.stunImm || 0) <= 0) {
+    t.stun = Math.max(t.stun || 0, st); t.tumble = Math.max(t.tumble || 0, Math.max(u, st / STUN.max));
+    m.events.push({ type: 'stun', id: t.id, t: t.stun, u: t.tumble, ragdoll: true });
+  }
 }
 // fairness: knockback grows as you lose HP (Smash-style). Full HP 0.6x, 50 HP 1.0x, 0 HP 1.4x, so fresh Dobees aren't rung out early.
 export const kbHp = hp => RULES.kbFresh + (RULES.kbSpent - RULES.kbFresh) * (1 - Math.max(0, Math.min(RULES.hp, hp)) / RULES.hp);
@@ -801,7 +888,7 @@ function damage(m, t, dmg, by, x, y, z, power) {
 }
 function out(m, f, how) {
   if (!f.alive) return;
-  f.alive = false; f.charging = false; f.armed = false; f.armedT = 0; f.airHang = null; m.elim.push(f.id);
+  f.alive = false; f.charging = false; f.armed = false; f.armedT = 0; f.airHang = null; f.smash = null; f.thrust = 0; f.stun = 0; f.tumble = 0; f.getup = 0; m.elim.push(f.id);
   const by = f.lastHit ? m.f.find(o => o.id === f.lastHit) : null; if (by) by.kos++;
   m.events.push({ type: 'eliminated', id: f.id, by: by ? by.id : null, how, x: f.x, y: f.y, z: f.z });
 }
@@ -832,7 +919,7 @@ function explode(m, s, direct) {
     if (d > R) continue;
     if (!lineOfSight(m, cx, cy, cz, t.x, by, t.z)) continue;           // cover blocks splash
     const k = 1 - (1 - AOE.edge) * (d / R), ux = t.x - cx, uz = t.z - cz, ul = Math.hypot(ux, uz) || 1;
-    knock(m, t, ux / ul, uz / ul, s.push * k * AOE.kb, s.dmg, k);
+    knock(m, t, ux / ul, uz / ul, s.push * k * AOE.kb, s.dmg, k, s.owner);
     damage(m, t, s.dmg * k, s.owner, t.x, by, t.z, s.push * k); hits.push(t.id);
   }
   m.events.push({ type: 'explode', id: s.owner, x: cx, y: cy, z: cz, r: R, c: u, dmg: s.dmg, direct, hits });
@@ -842,6 +929,18 @@ export const splashAt = (dmg, d) => { const R = aoeRadius(dmg); return d > R ? 0
 
 // one movement sub-step of a bolt; returns false when it is gone (exploded)
 function shotStep(m, s, dt) {
+    if (s.assistId) {
+      const tgt = m.f.find(o => o.id === s.assistId && o.alive);
+      const src = m.f.find(o => o.id === s.owner);
+      if (tgt && src && !sameTeam(src, tgt) && losF(m, src, tgt)) {
+        const tx = tgt.x - s.x, ty = tgt.y + 1.1 * scaleOf(tgt) - s.y, tz = tgt.z - s.z, td = Math.hypot(tx, ty, tz) || 1;
+        const sp = Math.hypot(s.vx, s.vy || 0, s.vz) || 1;
+        const maxR = ASSIST.curve * Math.PI / 180 * dt, wantX = tx / td * sp, wantY = ty / td * sp, wantZ = tz / td * sp;
+        const dx = wantX - s.vx, dy = wantY - (s.vy || 0), dz = wantZ - s.vz, dl = Math.hypot(dx, dy, dz);
+        if (dl > 1e-6) { const k = Math.min(1, (maxR * sp) / dl); s.vx += dx * k; s.vy = (s.vy || 0) + dy * k; s.vz += dz * k;
+          const nsp = Math.hypot(s.vx, s.vy, s.vz) || 1; s.vx *= sp / nsp; s.vy *= sp / nsp; s.vz *= sp / nsp; }
+      }
+    }
     const sp3 = Math.hypot(s.vx, s.vy || 0, s.vz);
     s.x += s.vx * dt; s.z += s.vz * dt; s.y += (s.vy || 0) * dt; s.life -= dt;
     // v10: no range / lifetime cutoff. Safety despawn ONLY far outside the map (never inside the playable area).
@@ -864,7 +963,7 @@ function shotStep(m, s, dt) {
       if (!t.alive || t.id === s.owner || t.safe > 0 || sameTeam(ownerF, t)) continue;
       const sc = scaleOf(t); if (Math.hypot(s.x - t.x, s.z - t.z) < s.r + SHOT.hitR * sc && Math.abs(s.y - (t.y + 1.1 * sc)) < s.r + 1.15 * sc) {
         const sp = Math.hypot(s.vx, s.vz) || 1;
-        knock(m, t, s.vx / sp, s.vz / sp, s.push, s.dmg, 1);
+        knock(m, t, s.vx / sp, s.vz / sp, s.push, s.dmg, 1, s.owner);
         damage(m, t, s.dmg, s.owner, s.x, s.y, s.z, s.push);
         explode(m, s, t.id);
         return false;
@@ -877,20 +976,30 @@ function fire(m, f) {
   const k = f.kit, sv = m.map.shotV * PACE.shot;
   const dmg = f.shotDmg || k.tap, c = Math.min(1, dmg / CHARGE.max);
   let pt = f.aimPt; f.aimPt = null; let shot;
+  f.thrust = Math.max(f.thrust || 0, 0.3);   // hold the scepter out in front while the bolt leaves (~0.3 s, refreshed by auto-fire)
+  const magnet = !f.cpu ? assistTarget(m, f, f.fx, f.fz) : null;
   if (pt) {
-    // aimed shot (tap / drag-release): straight line from the orb to the point; mild assist toward the lock target nearby
-    const lk = f.lock && m.f.find(o => o.id === f.lock && o.alive);
-    if (lk) { const by = lk.y + 1.1 * scaleOf(lk); if (Math.hypot(pt.x - lk.x, pt.y - by, pt.z - lk.z) < AOE.assistR) pt = { x: pt.x + (lk.x - pt.x) * AOE.assist, y: pt.y + (by - pt.y) * AOE.assist, z: pt.z + (lk.z - pt.z) * AOE.assist }; }
+    // aimed shot (tap / drag-release): straight line from the orb to the point, then a strong bend toward the best visible rival
+    if (magnet) {
+      const by = magnet.y + 1.1 * scaleOf(magnet), kBend = ASSIST.bend;
+      pt = { x: pt.x + (magnet.x - pt.x) * kBend, y: pt.y + (by - pt.y) * kBend, z: pt.z + (magnet.z - pt.z) * kBend };
+    }
     const hd = Math.hypot(pt.x - f.x, pt.z - f.z); if (hd > 0.3) { f.fx = (pt.x - f.x) / hd; f.fz = (pt.z - f.z) / hd; }
     const tip = muzzleOf(f), dx = pt.x - tip.x, dy = pt.y - tip.y, dz = pt.z - tip.z, D = Math.hypot(dx, dy, dz) || 1;
     const dir = { x: dx / D, y: dy / D, z: dz / D }, at = muzzleClear(m, tip, dir);
-    shot = { x: at.x, y: at.y, z: at.z, ox: tip.x, oy: tip.y, oz: tip.z, vx: dir.x * sv, vy: dir.y * sv, vz: dir.z * sv, aimed: true };   /* v10: no stop point; v12: leaves the live scepter tip */
+    shot = { x: at.x, y: at.y, z: at.z, ox: tip.x, oy: tip.y, oz: tip.z, vx: dir.x * sv, vy: dir.y * sv, vz: dir.z * sv, aimed: true, assistId: magnet?.id || null };   /* v10: no stop point; v12: leaves the live scepter tip */
   } else {
     aimAssist(m, f);
-    const tip = muzzleOf(f), tg = aimTarget(m, f);
+    const tip = muzzleOf(f), tg = magnet || aimTarget(m, f);
     let vy = 0; if (tg) { const d = Math.hypot(tg.x - tip.x, tg.z - tip.z) || 1; vy = Math.max(-14, Math.min(14, (tg.y + 1.1 * scaleOf(tg) - tip.y) / (d / sv))); }
-    const spd = Math.hypot(sv, vy) || 1, dir = { x: f.fx * sv / spd, y: vy / spd, z: f.fz * sv / spd }, at = muzzleClear(m, tip, dir);
-    shot = { x: at.x, z: at.z, y: at.y, ox: tip.x, oy: tip.y, oz: tip.z, vy, vx: f.fx * sv, vz: f.fz * sv };
+    let fx = f.fx, fz = f.fz;
+    if (magnet && !f.cpu) {
+      const d = Math.hypot(magnet.x - f.x, magnet.z - f.z) || 1, tx = (magnet.x - f.x) / d, tz = (magnet.z - f.z) / d, b = ASSIST.bend;
+      fx = fx + (tx - fx) * b; fz = fz + (tz - fz) * b; const L = Math.hypot(fx, fz) || 1; fx /= L; fz /= L;
+      f.fx = fx; f.fz = fz;
+    }
+    const spd = Math.hypot(sv, vy) || 1, dir = { x: fx * sv / spd, y: vy / spd, z: fz * sv / spd }, at = muzzleClear(m, tip, dir);
+    shot = { x: at.x, z: at.z, y: at.y, ox: tip.x, oy: tip.y, oz: tip.z, vy: dir.y * spd, vx: dir.x * spd, vz: dir.z * spd, assistId: magnet?.id || tg?.id || null };
   }
   m.shots.push({ owner: f.id, ...shot, r: k.radius * (1 + 2.6 * c), push: k.push * kb(dmg), dmg, life: m.map.shotLife / PACE.shot });
   m.events.push({ type: 'burst', id: f.id, dmg });
@@ -1110,6 +1219,7 @@ export function cpu(m, me, brain, dt) {
     const rx = me.x - s.x, rz = me.z - s.z, rd = Math.hypot(rx, rz), sp = Math.hypot(s.vx, s.vz);
     if (rd < sp * 0.35 && (rx * s.vx + rz * s.vz) / (rd * sp) > 0.9 && R() < brain.dodge) { act(m, me, 'jump'); break; }
   }
+  if ((me.smashCd || 0) <= 0 && !me.smash && !me.charging && !me.armed && me.wind <= 0 && dist < SMASH.lunge + 0.8 && R() < dt * 1.4) { act(m, me, 'smash'); return inp; }
   if (me.armed && me.wind <= 0) { act(m, me, 'fire', { x: tgt.x, y: tgt.y + 0.15, z: tgt.z }); brain.t = brain.delay * (0.6 + R() * 0.8); }
   if (me.cool <= 0 && !me.charging && !me.armed && burstReady(m, me) && R() < dt * (brain.melee ?? 1.2)) act(m, me, 'spell');   // close up: the spell becomes the orb burst (same rule as a screen tap)
   if (me.bump) { inp.x += -me.bump.z * brain.strafe * 1.2; inp.z += me.bump.x * brain.strafe * 1.2; }

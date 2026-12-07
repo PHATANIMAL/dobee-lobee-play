@@ -128,7 +128,7 @@ class DobeeRoom extends Room {
     const bySlot = new Map([...this.players.values()].map(p => [p.slot, p]));
     // queued discrete actions (jump / dash / charge / release / spell / deflect / lock) for human seats
     for (const p of bySlot.values()) { const f = m.f[p.mi ?? p.slot]; if (!f || f.cpu) continue;
-      while (p.acts.length) { const a = p.acts.shift(); if (!['jump', 'dash', 'charge', 'release', 'cast', 'spell', 'fire', 'deflect', 'lock', 'unlock', 'autofire'].includes(a.a)) continue;
+      while (p.acts.length) { const a = p.acts.shift(); if (!['jump', 'dash', 'charge', 'release', 'cast', 'spell', 'fire', 'deflect', 'smash', 'autofire'].includes(a.a)) continue;
         if (a.mz && Number.isFinite(+a.mz.x) && Math.hypot(a.mz.x - f.x, a.mz.y - (f.y + 1.4), a.mz.z - f.z) < 3) f.muzzle = { x: +a.mz.x, y: +a.mz.y, z: +a.mz.z }; else f.muzzle = null;
         const arg = a.arg && Number.isFinite(+a.arg.x) ? { x: +a.arg.x, y: a.arg.y === undefined ? undefined : +a.arg.y, z: +a.arg.z } : undefined;
         act(m, f, a.a, arg); } }

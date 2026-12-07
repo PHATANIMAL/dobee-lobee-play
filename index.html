@@ -6,8 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#090e19">
 <title>Dobee Lobee · Planet's Edge</title>
-  <script type="module" crossorigin src="./assets/index-CLrFaWWN.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BdMIubNa.css">
+  <script type="module" crossorigin src="./assets/index-BJkmuXS_.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CA7XFaBC.css">
 </head>
 <body>
 <div id="splash">
@@ -180,7 +180,7 @@
         <label class="set"><span>Sound effects</span><input type="checkbox" id="setSfx"></label>
         <label class="set"><span>Music</span><input type="checkbox" id="setMusic"></label>
         <label class="set"><span>Auto fire</span><input type="checkbox" id="setAutoFire"></label>
-        <small class="fine">When auto fire is on, bolts fire at the reticle on their own at the normal rate. You can't charge (hold does nothing). On a controller, press Y or View/Select. Aim at a rival for 2 seconds to auto lock-on (X or right-stick click also cycles lock). In couch co-op each seat has its own auto-fire setting and only feels its own rumble.</small>
+        <small class="fine">When auto fire is on, bolts fire at the reticle on their own at the normal rate. You can't charge (hold does nothing). On a controller, press Y or View/Select. Aim assist gently pulls the reticle and bends shots toward a visible rival (never teammates). Smash is gamepad X or the Smash button. In couch co-op each seat has its own auto-fire setting and only feels its own rumble.</small>
         <label class="set"><span>Rumble</span><input type="checkbox" id="setRumble"></label>
         <label class="set"><span>Rumble intensity</span><input type="range" id="setRumbleInt" min="0" max="1.5" step="0.05"></label>
         <label class="set"><span>Phone vibrate</span><input type="checkbox" id="setPhoneVibrate"></label>
@@ -230,6 +230,7 @@
     <div class="pad" id="padR">
       <button data-act="jump" class="jumpbtn">Jump</button>
       <button data-act="dash" class="dodgebtn">Dodge</button>
+      <button type="button" data-act="smash" class="smashbtn" aria-label="Smash">Smash</button>
     </div>
     <button id="switchSpell" data-act="switch" hidden>⇄ <span id="spellName">Staff burst</span></button>
     <div id="coopHud" hidden>
@@ -260,7 +261,7 @@
     <div id="result" hidden></div>
     <button id="backArrow" hidden aria-label="Back to main menu">←<span>Menu</span></button>
     <div id="adModal" hidden><div><small>AD (mock rewarded video)</small><b id="adCount">5</b><span>Your 2× Tokens unlock when the ad ends</span></div></div>
-    <small class="keys">WASD move · mouse aims (click = tap Spell, hold = charge) · Space jump ×3 · Shift dodge · hold F to charge · Q or right-click lock-on<span class="s2"> · E switch spell</span> · aim at a rival for 2 s to auto-lock</small>
+    <small class="keys">WASD move · mouse aims (click = tap Spell, hold = charge) · Space jump ×3 · Shift dodge · hold F to charge · Q smash<span class="s2"> · E switch spell</span> · aim assist pulls shots toward a visible rival</small>
     <div id="rotate">Rotate your phone to landscape ↻</div>
   </section>
 </main>
