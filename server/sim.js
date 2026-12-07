@@ -288,22 +288,32 @@ export function cancelCharge(m, f, why) { if (!f.charging) return; f.charging = 
 export const spellOf = (m, f) => m.features.switchSpell ? f.spells[f.active] : 'burst';
 
 // angle (deg) between f's facing and the direction to o
-function angleTo(f, o) { const dx = o.x - f.x, dz = o.z - f.z, d = Math.hypot(dx, dz) || 1; return Math.acos(Math.max(-1, Math.min(1, (dx * f.fx + dz * f.fz) / d))) * 180 / Math.PI; }
+export function aimDir(f, ax = 0, az = 0) {
+  const al = Math.hypot(+ax || 0, +az || 0);
+  if (al > 0.01) return { x: ax / al, z: az / al };
+  const fl = Math.hypot(f.fx || 0, f.fz || 0) || 1;
+  return { x: (f.fx || 0) / fl, z: (f.fz || 0) / fl };
+}
+function angleTo(f, o, ax, az) {
+  const dx = o.x - f.x, dz = o.z - f.z, d = Math.hypot(dx, dz) || 1, dir = aimDir(f, ax, az);
+  return Math.acos(Math.max(-1, Math.min(1, (dx * dir.x + dz * dir.z) / d))) * 180 / Math.PI;
+}
 // Lock-on button: lock the rival nearest your aim; pressing again cycles to the next one.
-export function lockOn(m, f) {
-  const rivals = m.f.filter(o => o !== f && o.alive && losF(m, f, o)).sort((a, b) => angleTo(f, a) - angleTo(f, b));
+export function lockOn(m, f, ax, az) {
+  const rivals = m.f.filter(o => o !== f && o.alive && losF(m, f, o)).sort((a, b) => angleTo(f, a, ax, az) - angleTo(f, b, ax, az));
   if (!rivals.length) { f.lock = null; m.events.push({ type: 'lockfail', id: f.id }); return; }
   const i = rivals.findIndex(o => o.id === f.lock);
   f.lock = rivals[(i + 1) % rivals.length].id; f.lookId = f.lock; f.lookT = RULES.lockTime;
   m.events.push({ type: 'lock', id: f.id, target: f.lock, how: 'button' });
 }
 // Auto lock-on: aiming at the same rival for RULES.lockTime seconds locks onto them.
-function look(m, f, dt) {
+// ax/az (camera / look-stick forward) feed the cone even when body facing is stale (dash, windup).
+export function look(m, f, dt, ax = 0, az = 0) {
   const tgt = f.lock && m.f.find(o => o.id === f.lock);
   if (tgt) { f.losT = losF(m, f, tgt) ? 0 : (f.losT || 0) + dt; }
   if (tgt && (!tgt.alive || Math.hypot(tgt.x - f.x, tgt.z - f.z) > f.kit.range * 1.8 || f.losT > 0.2)) { m.events.push({ type: 'unlock', id: f.id, reason: f.losT > 0.2 ? 'los' : 'range' }); f.lock = null; f.losT = 0; f.lookT = 0; f.lookId = null; }
   let best = null, ba = RULES.lookCone;
-  for (const o of m.f) { if (o === f || !o.alive) continue; if (Math.hypot(o.x - f.x, o.z - f.z) > f.kit.range * 1.25) continue; const a = angleTo(f, o); if (a < ba && losF(m, f, o)) { ba = a; best = o; } }
+  for (const o of m.f) { if (o === f || !o.alive) continue; if (Math.hypot(o.x - f.x, o.z - f.z) > f.kit.range * 1.25) continue; const a = angleTo(f, o, ax, az); if (a < ba && losF(m, f, o)) { ba = a; best = o; } }
   if (!best) { f.lookId = f.lock; f.lookT = f.lock ? RULES.lockTime : 0; return; }
   if (best.id !== f.lookId) { f.lookId = best.id; f.lookT = best.id === f.lock ? RULES.lockTime : 0; }
   else if (f.lookT < RULES.lockTime) { f.lookT = Math.min(RULES.lockTime, f.lookT + dt);
@@ -558,7 +568,7 @@ export function step(m, inputs, dt) {
     if (!f.alive) continue;
     const inp = inputs[f.i] || { x: 0, z: 0 };
     move(m, f, inp.x, inp.z, dt, inp.ax, inp.az);
-    if (!f.cpu) look(m, f, dt);
+    if (!f.cpu) look(m, f, dt, inp.ax, inp.az);
     if (f.wind > 0) { f.wind -= dt; if (f.wind <= 0) { fire(m, f); f.cool = f.casting === 'wave' ? 0.85 : f.lastCool; } }
   }
   // bursts from different owners that meet cancel (a much bigger one survives)

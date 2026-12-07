@@ -6,8 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#090e19">
 <title>Dobee Lobee · Planet's Edge</title>
-  <script type="module" crossorigin src="./assets/index-DtR24Z7V.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-Cfc3pV8g.css">
+  <script type="module" crossorigin src="./assets/index-CANSawIn.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CRSGD-tJ.css">
 </head>
 <body>
 <div id="splash">
@@ -172,7 +172,11 @@
         <label class="set"><span>Sound effects</span><input type="checkbox" id="setSfx"></label>
         <label class="set"><span>Music</span><input type="checkbox" id="setMusic"></label>
         <label class="set"><span>Auto fire</span><input type="checkbox" id="setAutoFire"></label>
-        <small class="fine">When auto fire is on, bolts fire at the reticle on their own at the normal rate. You can't charge (hold does nothing). On a controller, press Y or View/Select. In couch co-op each seat has its own setting.</small>
+        <small class="fine">When auto fire is on, bolts fire at the reticle on their own at the normal rate. You can't charge (hold does nothing). On a controller, press Y or View/Select. Aim at a rival for 2 seconds to auto lock-on (X or right-stick click also cycles lock). In couch co-op each seat has its own auto-fire setting and only feels its own rumble.</small>
+        <label class="set"><span>Rumble</span><input type="checkbox" id="setRumble"></label>
+        <label class="set"><span>Rumble intensity</span><input type="range" id="setRumbleInt" min="0" max="1.5" step="0.05"></label>
+        <label class="set"><span>Phone vibrate</span><input type="checkbox" id="setPhoneVibrate"></label>
+        <small class="fine">Controller rumble uses the Gamepad haptic API (Chrome/Edge, and Safari where the pad supports it). Pads without rumble no-op quietly. Phone vibrate is for Android touch play only — iOS does not support it. In couch co-op each pad only feels its own player's events.</small>
         <label class="set"><span>Graphics style</span><select id="setStyle"><option value="toon">Toon (new)</option><option value="classic">Classic</option></select></label>
         <small id="s2tag" class="fine" hidden>Season 2 preview is on: Switch Spell appears in matches.</small>
       </div>
@@ -224,19 +228,22 @@
       <div class="coop-seat" id="coopS0"><em class="coop-tag">P1</em><em class="coop-auto" id="coopAuto0" hidden>AUTO</em><div class="coop-msg" id="coopMsg0" hidden></div></div>
       <div class="coop-seat" id="coopS1"><em class="coop-tag">P2</em><em class="coop-auto" id="coopAuto1" hidden>AUTO</em><div id="eventBar2" class="event-bar" hidden></div><div id="feed1" class="feed coop-feed" aria-live="polite"></div>
         <div class="coop-cross" id="p2Cross"></div>
-        <div class="coop-charge" id="p2Charge" hidden><b id="p2ChargeNum">5</b><i><s id="p2ChargeFill"></s></i></div>
+        <span class="coop-lock" id="p2Lock"></span>
+        <div class="coop-charge" id="p2Charge" hidden><b id="p2ChargeNum">5</b><i><s id="p2ChargeFill"></s><s id="p2ChargeTick" class="coop-charge-tick"></s></i></div>
         <div class="coop-hp" id="p2Hp"><i id="p2HpFill"></i><span id="p2HpNum">100 HP</span></div>
         <div class="coop-msg" id="coopMsg1" hidden></div>
       </div>
       <div class="coop-seat" id="coopS2"><em class="coop-tag">P3</em><em class="coop-auto" id="coopAuto2" hidden>AUTO</em><div id="eventBar3" class="event-bar" hidden></div><div id="feed2" class="feed coop-feed" aria-live="polite"></div>
         <div class="coop-cross" id="p3Cross"></div>
-        <div class="coop-charge" id="p3Charge" hidden><b id="p3ChargeNum">5</b><i><s id="p3ChargeFill"></s></i></div>
+        <span class="coop-lock" id="p3Lock"></span>
+        <div class="coop-charge" id="p3Charge" hidden><b id="p3ChargeNum">5</b><i><s id="p3ChargeFill"></s><s id="p3ChargeTick" class="coop-charge-tick"></s></i></div>
         <div class="coop-hp" id="p3Hp"><i id="p3HpFill"></i><span id="p3HpNum">100 HP</span></div>
         <div class="coop-msg" id="coopMsg2" hidden></div>
       </div>
       <div class="coop-seat" id="coopS3"><em class="coop-tag">P4</em><em class="coop-auto" id="coopAuto3" hidden>AUTO</em><div id="eventBar4" class="event-bar" hidden></div><div id="feed3" class="feed coop-feed" aria-live="polite"></div>
         <div class="coop-cross" id="p4Cross"></div>
-        <div class="coop-charge" id="p4Charge" hidden><b id="p4ChargeNum">5</b><i><s id="p4ChargeFill"></s></i></div>
+        <span class="coop-lock" id="p4Lock"></span>
+        <div class="coop-charge" id="p4Charge" hidden><b id="p4ChargeNum">5</b><i><s id="p4ChargeFill"></s><s id="p4ChargeTick" class="coop-charge-tick"></s></i></div>
         <div class="coop-hp" id="p4Hp"><i id="p4HpFill"></i><span id="p4HpNum">100 HP</span></div>
         <div class="coop-msg" id="coopMsg3" hidden></div>
       </div>

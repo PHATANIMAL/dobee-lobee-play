@@ -22,7 +22,7 @@ const sanitizeLook = l => { if (!l || typeof l !== 'object') return null; const 
 // round floats so snapshots stay small
 const R = v => typeof v === 'number' ? (Number.isInteger(v) ? v : Math.round(v * 1000) / 1000) : v;
 const FSKIP = new Set(['kit', 'name', 'cpu', 'spells', 'muzzle']);
-const packF = f => { const o = {}; for (const k in f) { if (FSKIP.has(k)) continue; const v = f[k]; o[k] = v && typeof v === 'object' ? JSON.parse(JSON.stringify(v, (_, x) => R(x))) : R(v); } return o; };
+const packF = f => { const o = {}; for (const k in f) { if (FSKIP.has(k)) continue; const v = f[k]; o[k] = v && typeof v === 'object' ? JSON.parse(JSON.stringify(v, (_, x) => R(x))) : R(v); } o.lock = f.lock || null; o.lookId = f.lookId || null; o.lookT = R(f.lookT || 0); o.losT = R(f.losT || 0); return o; };
 const packShot = s => { const o = {}; for (const k in s) o[k] = R(s[k]); return o; };
 
 const BAD = /\b(fuck|shit|asshole|bitch|cunt|nigger|nigga|faggot|retard|whore|slut|cock|dick|piss|bastard)[a-z]*\b/gi;
@@ -132,7 +132,7 @@ class DobeeRoom extends Room {
         act(m, f, a.a, arg); } }
     const h = dt / 2;   // same 2 substeps per frame as the offline client
     for (let k = 0; k < 2; k++) {
-      step(m, m.f.map((f, i) => { const p = [...bySlot.values()].find(q => (q.mi ?? q.slot) === i); return !f.cpu && p ? (p.away ? { x: 0, z: 0 } : p.inputs) : cpu(m, f, this.brains[i], h); }), h);
+      step(m, m.f.map((f, i) => { const p = [...bySlot.values()].find(q => (q.mi ?? q.slot) === i); return !f.cpu && p ? (p.away ? { x: 0, z: 0, ax: p.inputs.ax || 0, az: p.inputs.az || 0 } : p.inputs) : cpu(m, f, this.brains[i], h); }), h);
       for (const f of m.f) f.muzzle = null;
     }
     for (const sh of m.shots) if (sh.sid === undefined) sh.sid = ++this.shotN;
