@@ -18,6 +18,15 @@ export const CHARGE = { tap: 5, step: 19, stepTime: 1, max: 100, slow: 0.5, tapC
 // Walking accelerates/decelerates (accel/decel m/s^2), reverses faster (turn x), and keeps some air control (air x).
 export const PACE = { move: 0.68, dash: 0.83, shot: 2.0, gravity: 17, jumpV: 14.2, maxFall: 16, kb: 1.0, kbLift: 0.8, padTime: 1.12,
   accel: 55, decel: 65, turn: 1.8, air: 0.45, airDrift: 0.15 };
+// v24 air-charge: hold charge while airborne to float in slow motion, then resume the saved jump/launch arc after the shot.
+export const AIR = { cap: 2.8, grav: 0.08, drift: 0.22, damp: 10, shotHold: 0.38 };
+// After you let go of a charge, the shot stays ARMED until a tap / a second RT press. Auto-fires after `time` seconds.
+export const ARM = { time: 4 };
+// Gravity launchers fling you straight up (Sahara). Distinct from perimeter pads (inward arc) and lifts (carry to a plane).
+export const LAUNCH = { vy: 28, r: 1.85, cd: 1.45 };
+// Gravity lifts: a column you step into that carries you between playable planes.
+export const LIFT = { r: 1.55, speed: 11 };
+
 // AoE: every spell explodes (direct hit, cover/ground impact, the aimed point, or end of flight). Radius grows with the
 // charge: ~1 m for a 5-damage tap up to maxR at 100. Splash falls off linearly from full at the centre to `edge` (30%) at
 // the rim; cover (hills, trucks, tower, rocks, Neo walls/pods/decks) blocks splash (line of sight from the blast centre).
@@ -75,7 +84,7 @@ export function fighter(i, kit, map, name, isCpu) {
   const [sx, sz] = SPAWNS[i];
   const f = { i, id: 'p' + i, name, cpu: isCpu, kit, x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, fx: 1, fz: 0,
     jumps: 0, dash: 0, dashWait: 0, wind: 0, cool: 0, ground: true, hitFlash: 0, safe: 0,
-    hp: RULES.hp, size: null, charging: false, chargeT: 0, charge: 0, shotDmg: 0, autoAmmo: AUTO.start, autoShot: false, alive: true, lastHit: null, kos: 0, place: 0,
+    hp: RULES.hp, size: null, charging: false, armed: false, armedT: 0, chargeT: 0, charge: 0, shotDmg: 0, autoAmmo: AUTO.start, autoShot: false, alive: true, lastHit: null, kos: 0, place: 0,
     spells: ['burst', 'wave'], active: 0, lock: null, lookId: null, lookT: 0 };
   spawn(f, map, sx, sz);
   return f;
@@ -84,7 +93,7 @@ export function fighter(i, kit, map, name, isCpu) {
 function spawn(f, map, sx, sz) {
   f.x = sx * map.w * 0.5; f.z = sz * map.d * 0.5; f.y = 0; f.vx = f.vz = f.vy = 0;
   const l = Math.hypot(f.x, f.z) || 1; f.fx = -f.x / l; f.fz = -f.z / l;
-  f.jumps = 0; f.dash = 0; f.wind = 0; f.cool = 0.6; f.ground = true; f.charging = false; f.chargeT = 0; f.safe = RULES.respawnSafe; f.lastHit = null; f.lookId = null; f.lookT = 0;
+  f.jumps = 0; f.dash = 0; f.wind = 0; f.cool = 0.6; f.ground = true; f.charging = false; f.armed = false; f.armedT = 0; f.chargeT = 0; f.safe = RULES.respawnSafe; f.lastHit = null; f.lookId = null; f.lookT = 0;
 }
 
 export const onPlatform = (map, x, z) => Math.abs(x) <= map.w / 2 && Math.abs(z) <= map.d / 2;
@@ -105,7 +114,7 @@ const LAYOUT = {
 };
 // Arena themes (selectable in the lobby; every theme comes in Small / Medium / Large):
 //  field = floating football field (hills, tower, food trucks, rocks); neo = "Neo Skyway", a smooth futuristic level.
-export const THEMES = { field: { id: 'field', name: 'Football Field' }, neo: { id: 'neo', name: 'Neo Skyway' }, candy: { id: 'candy', name: 'Candy Caldera' }, temple: { id: 'temple', name: 'Jade Temple' } };
+export const THEMES = { field: { id: 'field', name: 'Football Field' }, neo: { id: 'neo', name: 'Neo Skyway' }, candy: { id: 'candy', name: 'Candy Caldera' }, temple: { id: 'temple', name: 'Jade Temple' }, sahara: { id: 'sahara', name: 'Sahara Desert' } };
 export const TEAMS = { 0: { id: 0, name: 'Lime', color: '#b8fa49' }, 1: { id: 1, name: 'Purple', color: '#a35bff' } };
 export const sameTeam = (a, b) => !!(a && b && a !== b && a.team != null && a.team === b.team);
 export const foesOf = (m, f) => (m.f || []).filter(o => o !== f && o.alive && !sameTeam(f, o));
@@ -124,6 +133,7 @@ export function makeLayout(map) {
   if (map.theme === 'neo') return makeNeoLayout(map);
   if (map.theme === 'candy') return makeCandyLayout(map);
   if (map.theme === 'temple') return makeTempleLayout(map);
+  if (map.theme === 'sahara') return makeSaharaLayout(map);
   const c = LAYOUT[map.id] || LAYOUT.small, r = rng(map.w * 7919 + map.d * 104729), hw = map.w / 2, hd = map.d / 2;
   const L = { hill: { x: 0, z: 0, r: c.hillR, h: c.hillH }, hills: [], tower: null, trucks: [], boxes: [], pads: [], arches: [] };
   L.hills.push(L.hill);
@@ -214,105 +224,230 @@ function makeNeoLayout(map) {
   return L;
 }
 
-function makeCandyLayout(map) {
-  const s = map.w / 100, L = { theme: 'candy', hill: null, hills: [], tower: null, trucks: [], rocks: [], pods: [], decks: [], walls: [], ramps: [], boxes: [], pads: [], arches: [] };
-  const inB = (x, z, hx, hz) => Math.abs(x) + hx < map.w / 2 - 2 && Math.abs(z) + hz < map.d / 2 - 2;
-  const taken = [];
-  const free = (x, z, hx, hz) => inB(x, z, hx, hz) && taken.every(t => Math.abs(x - t.x) >= hx + t.hx + 1.2 || Math.abs(z - t.z) >= hz + t.hz + 1.2);
-  const take = (x, z, hx, hz) => { taken.push({ x, z, hx, hz }); };
-  L.hills.push({ x: 0, z: 0, r: 16 * s, h: 7.4, top: 3.4 * s, kind: 'mesa' });
-  for (const [sx, sz] of SPAWNS) {
-    const x = sx * map.w * 0.5, z = sz * map.d * 0.5;
-    L.hills.push({ x, z, r: 7.2 * s, h: 3.5, top: 2.4 * s, kind: 'mesa' });
-    L.hills.push({ x, z, x2: x * 0.42, z2: z * 0.42, r: 3.4 * s, h: 3.5, h2: 5.2, top: 1.4 * s, kind: 'ridge' });
-  }
-  const pops = [
-    [18, 8, 0.7, 0.7, 0, 3.4, 'pop'], [-16, 11, 0.7, 0.7, 0, 3.4, 'pop'], [15, -12, 0.7, 0.7, 0, 3.2, 'pop'], [-18, -8, 0.7, 0.7, 0, 3.4, 'pop'],
-    [28, 0, 2.2, 1.4, 0, 2.0, 'gummy'], [-28, 0, 2.2, 1.4, 0, 2.0, 'gummy'], [0, 16, 1.6, 2.0, 0, 1.8, 'gummy'], [0, -16, 1.6, 2.0, 0, 1.8, 'gummy'],
-    [22, 16, 1.4, 1.0, 0, 1.6, 'gummy'], [-22, -16, 1.4, 1.0, 0, 1.6, 'gummy'], [10, 20, 0.8, 0.8, 0, 2.8, 'pop'], [-10, -20, 0.8, 0.8, 0, 2.8, 'pop']
-  ];
-  for (const [x, z, hx, hz, y0, y1, kind] of pops) {
-    const X = x * s, Z = z * s, HX = hx * Math.min(s, 1.4), HZ = hz * Math.min(s, 1.4);
-    if (Math.hypot(X, Z) < 8 * s || !free(X, Z, HX, HZ)) continue;
-    L.boxes.push({ x: X, z: Z, hx: HX, hz: HZ, y0, y1: y1 * Math.min(1.15, 0.85 + 0.15 * s), kind }); take(X, Z, HX, HZ);
-  }
-  const decks = [[24, -8, 3.2, 2.2, 2.6, 3.05], [-24, 8, 3.2, 2.2, 2.6, 3.05]];
-  if (s > 1.3) decks.push([20, 18, 2.8, 2.0, 2.4, 2.85], [-20, -18, 2.8, 2.0, 2.4, 2.85]);
-  for (const [x, z, hx, hz, y0, y1] of decks) {
-    const X = x * s, Z = z * s, HX = hx * s, HZ = hz * s;
-    if (!free(X, Z, HX, HZ)) continue;
-    L.decks.push({ x: X, z: Z, hx: HX, hz: HZ, y0, y1, kind: 'deck' });
-    L.boxes.push({ x: X, z: Z, hx: HX, hz: HZ, y0, y1, kind: 'deck' }); take(X, Z, HX, HZ);
-  }
-  const padFree = (x, z) => inB(x, z, 1.6, 1.6) && !L.boxes.some(b => Math.abs(x - b.x) < b.hx + 2.2 && Math.abs(z - b.z) < b.hz + 2.2 && b.y0 < 1.2);
-  const nPad = s < 1.3 ? 12 : s < 2 ? 14 : 16;
-  for (let i = 0; i < nPad; i++) {
-    const a = (i + 0.5) * Math.PI * 2 / nPad + 0.12, r = Math.min(map.w, map.d) * 0.42;
-    const x = Math.cos(a) * r, z = Math.sin(a) * r * (map.d / map.w);
+function blankLayout(theme) {
+  return { theme, hill: null, hills: [], tower: null, trucks: [], rocks: [], pods: [], decks: [], walls: [], ramps: [], boxes: [], pads: [], arches: [], lifts: [], launchers: [], tunnels: [], spawns: null, pickSpots: [], caldera: null };
+}
+function padFreeOf(L) {
+  return (x, z) => !L.boxes.some(b => Math.abs(x - b.x) < b.hx + 2 && Math.abs(z - b.z) < b.hz + 2) && !(L.lifts || []).some(v => Math.hypot(x - v.x, z - v.z) < (v.r || 1.6) + 2) && !(L.launchers || []).some(v => Math.hypot(x - v.x, z - v.z) < (v.r || 1.8) + 2);
+}
+function sprinklePads(L, s, minN, maxN, spots) {
+  const padFree = padFreeOf(L);
+  for (const [x0, z0] of spots) {
+    const x = x0 * s, z = z0 * s;
     if (padFree(x, z) && Math.hypot(x, z) > 10 * s) L.pads.push({ x, z, r: 1.5 });
+    if (L.pads.length >= (s < 1.3 ? minN : s < 2 ? minN + 2 : maxN)) break;
   }
-  if (L.pads.length < 8) {
-    for (const [x0, z0] of [[40, 12], [-40, 12], [40, -12], [-40, -12], [30, 16], [-30, -16], [12, 18], [-12, -18]]) {
-      const x = x0 * s, z = z0 * s;
-      if (padFree(x, z)) L.pads.push({ x, z, r: 1.5 });
+}
+function addTunnel(L, x0, z0, x1, z1, w, h) {
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const alongX = Math.abs(x1 - x0) >= Math.abs(z1 - z0);
+  const len = Math.max(2.4, alongX ? Math.abs(x1 - x0) : Math.abs(z1 - z0));
+  const hx = alongX ? len / 2 : w / 2, hz = alongX ? w / 2 : len / 2, off = w / 2 + 0.42;
+  if (alongX) {
+    L.boxes.push({ kind: 'wall', x: cx, z: cz - off, hx, hz: 0.42, y0: 0, y1: h });
+    L.boxes.push({ kind: 'wall', x: cx, z: cz + off, hx, hz: 0.42, y0: 0, y1: h });
+  } else {
+    L.boxes.push({ kind: 'wall', x: cx - off, z: cz, hx: 0.42, hz, y0: 0, y1: h });
+    L.boxes.push({ kind: 'wall', x: cx + off, z: cz, hx: 0.42, hz, y0: 0, y1: h });
+  }
+  L.boxes.push({ kind: 'ceiling', x: cx, z: cz, hx: hx + 0.5, hz: hz + 0.5, y0: h - 0.35, y1: h + 0.15 });
+  L.tunnels.push({ x: cx, z: cz, hx, hz, y0: 0, y1: h, alongX });
+}
+function addCourtyard(L, x, z, hx, hz, sx, sz, h, gateW) {
+  const t = 0.55, half = (gateW || 4.4) / 2;
+  // two outer walls (toward the map edge); the only exit is a tunnel-width gate on the inner X side
+  L.boxes.push({ kind: 'wall', x: x + sx * hx, z, hx: t, hz: hz + t, y0: 0, y1: h });
+  L.boxes.push({ kind: 'wall', x, z: z + sz * hz, hx: hx + t, hz: t, y0: 0, y1: h });
+  const innerX = x - sx * hx;
+  const z1a = z - hz, z1b = z - half;
+  if (z1b - z1a > 0.8) L.boxes.push({ kind: 'wall', x: innerX, z: (z1a + z1b) / 2, hx: t, hz: (z1b - z1a) / 2, y0: 0, y1: h });
+  const z2a = z + half, z2b = z + hz;
+  if (z2b - z2a > 0.8) L.boxes.push({ kind: 'wall', x: innerX, z: (z2a + z2b) / 2, hx: t, hz: (z2b - z2a) / 2, y0: 0, y1: h });
+  const innerZ = z - sz * hz;
+  L.boxes.push({ kind: 'wall', x, z: innerZ, hx: hx + t, hz: t, y0: 0, y1: h });
+}
+
+// Candy Caldera — a diagonal chocolate river, an off-center NE volcano, a SW horseshoe berm,
+// mid-height cookie island and a high frosting pair connected by a wafer. Not 4-corner + center.
+function makeCandyLayout(map) {
+  const s = map.w / 100, L = blankLayout('candy');
+  L.hills.push({ kind: 'ridge', x: -18 * s, z: 8 * s, x2: 8 * s, z2: 16 * s, r: 5.4 * s, h: 2.3 });
+  L.hills.push({ kind: 'ridge', x: 8 * s, z: -14 * s, x2: 30 * s, z2: -7 * s, r: 5 * s, h: 2.15 });
+  L.hills.push({ kind: 'ridge', x: -36 * s, z: -14 * s, x2: 2 * s, z2: -16 * s, r: 6 * s, h: 2.55 });
+  L.caldera = { x: 26 * s, z: 8 * s, r: 7.5 * s, y: 0.55 };
+  L.hills.push({ kind: 'volcano', x: 26 * s, z: 8 * s, r: 9 * s, top: 3.2 * s, h: 4.2, volcano: true });
+  L.hills.push({ kind: 'mesa', x: -28 * s, z: 4 * s, r: 7 * s, top: 3.5 * s, h: 2.7 });
+  L.spawns = [
+    { x: -32 * s, z: 6 * s },
+    { x: 34 * s, z: -6 * s },
+    { x: 22 * s, z: 14 * s },
+    { x: -8 * s, z: -14 * s },
+  ];
+  const mid = { kind: 'island', plane: true, x: -10 * s, z: 10 * s, hx: 9 * s, hz: 6.4 * s, y0: 7.45, y1: 8.05 };
+  L.boxes.push(mid); L.decks.push(mid);
+  L.boxes.push({ kind: 'gummy', x: mid.x + 4.2 * s, z: mid.z - 0.6 * s, hx: 1.15, hz: 1.15, y0: mid.y1, y1: mid.y1 + 1.8 });
+  L.boxes.push({ kind: 'pop', x: mid.x - 3.6 * s, z: mid.z + 2.2 * s, hx: 0.7, hz: 0.7, y0: mid.y1, y1: mid.y1 + 2.5 });
+  L.lifts.push({ x: mid.x, z: mid.z, r: LIFT.r, y0: 0, y1: mid.y1 + 0.04 });
+  L.pickSpots.push({ x: mid.x + 2.4, z: mid.z - 1.8, y: mid.y1 });
+  const hi1 = { kind: 'island', plane: true, x: 0, z: -3 * s, hx: 8 * s, hz: 5.6 * s, y0: 15.35, y1: 16.05 };
+  const hi2 = { kind: 'island', plane: true, x: 18 * s, z: -3 * s, hx: 7 * s, hz: 5.2 * s, y0: 15.35, y1: 16.05 };
+  const bridge = { kind: 'deck', plane: true, x: (hi1.x + hi2.x) / 2, z: hi1.z, hx: (hi2.x - hi1.x) / 2 - 0.4, hz: 1.55, y0: 15.5, y1: 16.05 };
+  L.boxes.push(hi1, hi2, bridge); L.decks.push(hi1, hi2, bridge);
+  L.boxes.push({ kind: 'gummy', x: hi1.x - 3.2 * s, z: hi1.z + 1.6 * s, hx: 1.05, hz: 1.05, y0: hi1.y1, y1: hi1.y1 + 1.7 });
+  L.boxes.push({ kind: 'pop', x: hi2.x + 2.4 * s, z: hi2.z - 1.2 * s, hx: 0.7, hz: 0.7, y0: hi2.y1, y1: hi2.y1 + 2.4 });
+  L.boxes.push({ kind: 'gummy', x: hi2.x - 2 * s, z: hi2.z + 1.4 * s, hx: 1.0, hz: 1.0, y0: hi2.y1, y1: hi2.y1 + 1.6 });
+  L.lifts.push({ x: hi1.x, z: hi1.z, r: LIFT.r, y0: 0, y1: hi1.y1 + 0.04 });
+  L.pickSpots.push({ x: hi1.x + 2.2, z: hi1.z + 1.4, y: hi1.y1 }, { x: hi2.x - 1.5, z: hi2.z - 1.6, y: hi2.y1 });
+  // ground cover — clusters along the river banks, not a 4-corner ring
+  const groundCover = [[-16, 2, 'gummy', 1.2, 1.8], [4, -10, 'pop', 0.75, 2.4], [14, 6, 'gummy', 1.15, 1.7], [-22, -8, 'pop', 0.7, 2.3], [8, 14, 'gummy', 1.1, 1.65], [-4, 4, 'deck', 2.2, 0.7], [32, 2, 'pop', 0.7, 2.2], [-38, 10, 'gummy', 1.2, 1.8]];
+  for (const [x, z, kind, r, h] of groundCover) {
+    const y0 = 0, y1 = kind === 'deck' ? 0.75 : h;
+    const b = { kind, x: x * s, z: z * s, hx: kind === 'deck' ? r : r, hz: kind === 'deck' ? r * 0.7 : r, y0, y1 };
+    L.boxes.push(b);
+    if (kind === 'deck') L.decks.push(b);
+  }
+  sprinklePads(L, s, 8, 16, [[40, 12], [-40, 12], [40, -12], [-40, -12], [32, 16], [-32, 16], [32, -16], [-32, -16], [12, 18], [-12, 18], [12, -18], [-12, -18], [46, 6], [-46, 6], [46, -6], [-46, -6], [20, -18], [-20, 18]]);
+  L.hill = { x: 0, z: 0, r: 5 * s, h: 1.2 };
+  return L;
+}
+
+// Jade Temple — processional N-S axis, ziggurat at the north, sunken east court, west hanging garden,
+// and an upper sanctum way above the north approach. Not 4-corner + center.
+function makeTempleLayout(map) {
+  const s = map.w / 100, L = blankLayout('temple');
+  L.hills.push({ kind: 'mesa', x: 0, z: 16 * s, r: 8 * s, top: 4 * s, h: 2.2 });
+  L.hills.push({ kind: 'ziggurat', x: 0, z: -14 * s, r: 12 * s, top: 6 * s, h: 5.6, jade: true });
+  L.hills.push({ kind: 'ridge', x: -28 * s, z: 8 * s, x2: -22 * s, z2: -6 * s, r: 5.2 * s, h: 3.1 });
+  L.hills.push({ kind: 'mesa', x: 26 * s, z: 4 * s, r: 6.5 * s, top: 3.2 * s, h: 1.6 });
+  L.spawns = [
+    { x: -10 * s, z: 16 * s },
+    { x: 10 * s, z: -16 * s },
+    { x: 10 * s, z: 16 * s },
+    { x: -10 * s, z: -16 * s },
+  ];
+  // colonnades along the plaza (offset from the axis so the approach stays open)
+  for (const sx of [-1, 1]) for (const z of [-4, 2, 8, 13]) {
+    L.boxes.push({ kind: 'column', x: sx * 9 * s, z: z * s, hx: 0.7, hz: 0.7, y0: 0, y1: 3.6 });
+  }
+  // low walls enclosing the east sunken court
+  L.boxes.push({ kind: 'wall', x: 22 * s, z: 12 * s, hx: 8 * s, hz: 0.45, y0: 0, y1: 2.4 });
+  L.boxes.push({ kind: 'wall', x: 30 * s, z: 4 * s, hx: 0.45, hz: 8 * s, y0: 0, y1: 2.4 });
+  // west hanging garden (mid plane)
+  const garden = { kind: 'deck', plane: true, x: -24 * s, z: 0, hx: 8.5 * s, hz: 6.2 * s, y0: 7.45, y1: 8.05 };
+  L.boxes.push(garden); L.decks.push(garden);
+  L.boxes.push({ kind: 'column', x: garden.x + 4 * s, z: garden.z + 2 * s, hx: 0.65, hz: 0.65, y0: garden.y1, y1: garden.y1 + 2.8 });
+  L.boxes.push({ kind: 'column', x: garden.x - 3.4 * s, z: garden.z - 2.2 * s, hx: 0.65, hz: 0.65, y0: garden.y1, y1: garden.y1 + 2.8 });
+  L.boxes.push({ kind: 'shrine', x: garden.x, z: garden.z + 3.2 * s, hx: 1.3, hz: 1.3, y0: garden.y1, y1: garden.y1 + 2.2 });
+  L.lifts.push({ x: garden.x, z: garden.z, r: LIFT.r, y0: 0, y1: garden.y1 + 0.04 });
+  L.pickSpots.push({ x: garden.x + 2.5, z: garden.z - 2, y: garden.y1 });
+  // upper sanctum (high plane) over the north approach
+  const sanctum = { kind: 'sanctum', plane: true, x: 0, z: -12 * s, hx: 12 * s, hz: 8 * s, y0: 15.35, y1: 16.1 };
+  L.boxes.push(sanctum); L.decks.push(sanctum);
+  L.boxes.push({ kind: 'shrine', x: 0, z: -16 * s, hx: 1.8, hz: 1.8, y0: sanctum.y1, y1: sanctum.y1 + 3.2 });
+  L.boxes.push({ kind: 'column', x: -7 * s, z: -8 * s, hx: 0.7, hz: 0.7, y0: sanctum.y1, y1: sanctum.y1 + 3.0 });
+  L.boxes.push({ kind: 'column', x: 7 * s, z: -8 * s, hx: 0.7, hz: 0.7, y0: sanctum.y1, y1: sanctum.y1 + 3.0 });
+  L.boxes.push({ kind: 'column', x: -7 * s, z: -16 * s, hx: 0.7, hz: 0.7, y0: sanctum.y1, y1: sanctum.y1 + 3.0 });
+  L.boxes.push({ kind: 'column', x: 7 * s, z: -16 * s, hx: 0.7, hz: 0.7, y0: sanctum.y1, y1: sanctum.y1 + 3.0 });
+  L.boxes.push({ kind: 'wall', x: 0, z: -19.5 * s, hx: 10 * s, hz: 0.45, y0: sanctum.y1, y1: sanctum.y1 + 2.2 });
+  L.lifts.push({ x: 0, z: -8 * s, r: LIFT.r, y0: 0, y1: sanctum.y1 + 0.04 });
+  L.pickSpots.push({ x: -4 * s, z: -12 * s, y: sanctum.y1 }, { x: 5 * s, z: -10 * s, y: sanctum.y1 });
+  sprinklePads(L, s, 8, 16, [[40, 12], [-40, 12], [40, -12], [-40, -12], [32, 16], [-32, 16], [32, -16], [-32, -16], [18, 18], [-18, 18], [18, -18], [-18, -18], [46, 6], [-46, 6], [46, -6], [-46, -6]]);
+  L.hill = { x: 0, z: 0, r: 5 * s, h: 2 };
+  return L;
+}
+
+// Sahara Desert — 4 walled corner compounds, L-shaped covered tunnels into a central arena,
+// gravity launchers (center + one per corner), and sky-ruin planes reached by lifts.
+function makeSaharaLayout(map) {
+  const s = map.w / 100, hw = map.w / 2, hd = map.d / 2, L = blankLayout('sahara');
+  L.hills.push({ kind: 'mesa', x: 0, z: 0, r: 11 * s, top: 6 * s, h: 1.5 });
+  L.hills.push({ kind: 'mesa', x: -8 * s, z: 6 * s, r: 5 * s, top: 2.4 * s, h: 1.8 });
+  L.hills.push({ kind: 'mesa', x: 10 * s, z: -5 * s, r: 4.6 * s, top: 2.2 * s, h: 1.6 });
+  const qx = hw * 0.68, qz = hd * 0.62, chx = 8.6 * s, chz = 6.2 * s, wallH = 3.5, tunH = 3.05, tunW = 4.2;
+  const quads = [
+    { sx: -1, sz: 1, i: 0 },
+    { sx: 1, sz: -1, i: 1 },
+    { sx: 1, sz: 1, i: 2 },
+    { sx: -1, sz: -1, i: 3 },
+  ];
+  L.spawns = [null, null, null, null];
+  const openX = 14 * s, openZ = 9 * s;
+  for (const q of quads) {
+    const x = q.sx * qx, z = q.sz * qz;
+    L.spawns[q.i] = { x, z };
+    addCourtyard(L, x, z, chx, chz, q.sx, q.sz, wallH, tunW + 0.4);
+    // L-shaped tunnel: inward in X to the arena's side, then in Z toward the open middle
+    const gateX = x - q.sx * chx, gateZ = z;
+    const midX = q.sx * openX, midZ = z;
+    addTunnel(L, gateX, gateZ, midX, midZ, tunW, tunH);
+    const midX2 = midX, midZ2 = q.sz * openZ;
+    addTunnel(L, midX2, midZ, midX2, midZ2, tunW, tunH);
+    // a corner launcher just inside the courtyard, toward the tunnel mouth
+    L.launchers.push({ x: x - q.sx * (chx * 0.35), z: z - q.sz * (chz * 0.25), r: LAUNCH.r });
+    // courtyard cover
+    L.boxes.push({ kind: 'ruin', x: x + q.sx * 2.2 * s, z: z + q.sz * 2.0 * s, hx: 1.3, hz: 1.1, y0: 0, y1: 1.8 });
+    L.boxes.push({ kind: 'pillar', x: x - q.sx * 3.4 * s, z: z + q.sz * 3.0 * s, hx: 0.6, hz: 0.6, y0: 0, y1: 2.6 });
+  }
+  L.launchers.push({ x: 0, z: 0, r: LAUNCH.r });
+  // sky ruins (high planes) over the east and west of the central arena, leaving the middle open for the center launcher
+  for (const sx of [-1, 1]) {
+    const ruin = { kind: 'ruin', plane: true, x: sx * 16 * s, z: 0, hx: 8.5 * s, hz: 6.5 * s, y0: 15.35, y1: 16.05 };
+    L.boxes.push(ruin); L.decks.push(ruin);
+    L.boxes.push({ kind: 'wall', x: ruin.x, z: ruin.z + 5.4 * s, hx: 6 * s, hz: 0.45, y0: ruin.y1, y1: ruin.y1 + 2.0 });
+    L.boxes.push({ kind: 'pillar', x: ruin.x - 4 * s, z: ruin.z - 2.4 * s, hx: 0.65, hz: 0.65, y0: ruin.y1, y1: ruin.y1 + 2.8 });
+    L.boxes.push({ kind: 'pillar', x: ruin.x + 3.6 * s, z: ruin.z + 2.2 * s, hx: 0.65, hz: 0.65, y0: ruin.y1, y1: ruin.y1 + 2.8 });
+    L.boxes.push({ kind: 'ruin', x: ruin.x + sx * 3.4 * s, z: ruin.z, hx: 1.4, hz: 1.2, y0: ruin.y1, y1: ruin.y1 + 1.7 });
+    L.lifts.push({ x: ruin.x, z: ruin.z, r: LIFT.r, y0: 0, y1: ruin.y1 + 0.04 });
+    L.pickSpots.push({ x: ruin.x - sx * 3, z: ruin.z + 2.2, y: ruin.y1 });
+  }
+  // a few midfield ruins as ground cover
+  L.boxes.push({ kind: 'ruin', x: 0, z: 8 * s, hx: 1.6, hz: 1.2, y0: 0, y1: 1.9 });
+  L.boxes.push({ kind: 'ruin', x: 0, z: -8 * s, hx: 1.6, hz: 1.2, y0: 0, y1: 1.9 });
+  L.boxes.push({ kind: 'pillar', x: 6 * s, z: 3 * s, hx: 0.6, hz: 0.6, y0: 0, y1: 2.5 });
+  L.boxes.push({ kind: 'pillar', x: -6 * s, z: -3 * s, hx: 0.6, hz: 0.6, y0: 0, y1: 2.5 });
+  sprinklePads(L, s, 8, 14, [[40, 8], [-40, 8], [40, -8], [-40, -8], [28, 16], [-28, 16], [28, -16], [-28, -16], [12, 18], [-12, 18], [12, -18], [-12, -18], [46, 0], [-46, 0], [8, 0], [-8, 0], [0, 7], [0, -7], [6, 5], [-6, -5], [18, 4], [-18, 4], [18, -4], [-18, -4]]);
+  const blocked = (x, z) => L.boxes.some(b => !isCeiling(b) && !b.plane && Math.abs(x - b.x) < b.hx + 1.1 && Math.abs(z - b.z) < b.hz + 1.1)
+    || (L.lifts || []).some(v => Math.hypot(x - v.x, z - v.z) < (v.r || 1.6) + 1.2)
+    || (L.launchers || []).some(v => Math.hypot(x - v.x, z - v.z) < (v.r || 1.8) + 1.2)
+    || L.pads.some(p => Math.hypot(p.x - x, p.z - z) < 4);
+  for (let x = -40 * s; x <= 40 * s && L.pads.length < 8; x += 6 * s) {
+    for (let z = -16 * s; z <= 16 * s && L.pads.length < 8; z += 5 * s) {
+      if (Math.hypot(x, z) < 8 * s) continue;
+      if (Math.abs(x) > map.w * 0.46 || Math.abs(z) > map.d * 0.46) continue;
+      if (!blocked(x, z)) L.pads.push({ x, z, r: 1.5 });
     }
   }
-  L.hill = { x: 0, z: 0, r: 5 * s, h: 2 };
+  L.hill = { x: 0, z: 0, r: 5 * s, h: 1.5 };
   return L;
 }
-function makeTempleLayout(map) {
-  const s = map.w / 100, L = { theme: 'temple', hill: null, hills: [], tower: null, trucks: [], rocks: [], pods: [], decks: [], walls: [], ramps: [], boxes: [], pads: [], arches: [] };
-  const inB = (x, z, hx, hz) => Math.abs(x) + hx < map.w / 2 - 2 && Math.abs(z) + hz < map.d / 2 - 2;
-  const taken = [];
-  const free = (x, z, hx, hz) => inB(x, z, hx, hz) && taken.every(t => Math.abs(x - t.x) >= hx + t.hx + 1.2 || Math.abs(z - t.z) >= hz + t.hz + 1.2);
-  const take = (x, z, hx, hz) => { taken.push({ x, z, hx, hz }); };
-  L.hills.push({ x: 0, z: 0, r: 20 * s, h: 2.3, top: 14 * s, kind: 'mesa' });
-  L.hills.push({ x: 0, z: 0, r: 13 * s, h: 4.5, top: 8.2 * s, kind: 'mesa' });
-  L.hills.push({ x: 0, z: 0, r: 7.2 * s, h: 6.6, top: 3.6 * s, kind: 'mesa' });
-  L.boxes.push({ x: 0, z: 0, hx: 2.2 * s, hz: 2.2 * s, y0: 6.6, y1: 9.2, kind: 'shrine' }); take(0, 0, 2.2 * s, 2.2 * s);
-  for (const [sx, sz] of SPAWNS) {
-    const x = sx * map.w * 0.5, z = sz * map.d * 0.5;
-    L.hills.push({ x, z, r: 6.6 * s, h: 2.0, top: 3.2 * s, kind: 'mesa' });
-    L.hills.push({ x, z, x2: x * 0.28, z2: z * 0.28, r: 2.8 * s, h: 2.0, h2: 2.3, top: 1.6 * s, kind: 'ridge' });
-    L.hills.push({ x: x * 0.28, z: z * 0.28, x2: x * 0.12, z2: z * 0.12, r: 2.4 * s, h: 2.3, h2: 4.5, top: 1.4 * s, kind: 'ridge' });
-  }
-  const cols = [[14, 8], [14, -8], [-14, 8], [-14, -8], [22, 4], [22, -4], [-22, 4], [-22, -4], [8, 18], [-8, 18], [8, -18], [-8, -18]];
-  for (const [x, z] of cols) {
-    const X = x * s, Z = z * s, hx = 0.7 * Math.min(s, 1.3), hz = 0.7 * Math.min(s, 1.3);
-    if (Math.hypot(X, Z) < 6 * s || !free(X, Z, hx, hz)) continue;
-    L.boxes.push({ x: X, z: Z, hx, hz, y0: 0, y1: 4.2, kind: 'column' }); take(X, Z, hx, hz);
-  }
-  const walls = [[18, 0, 0.7, 5.5, 0, 2.2], [-18, 0, 0.7, 5.5, 0, 2.2], [0, 14, 5.5, 0.7, 0, 2.0], [0, -14, 5.5, 0.7, 0, 2.0]];
-  for (const [x, z, hx, hz, y0, y1] of walls) {
-    const X = x * s, Z = z * s, HX = hx * Math.min(s, 1.35), HZ = hz * Math.min(s, 1.35);
-    if (Math.hypot(X, Z) < 8 * s || !free(X, Z, HX, HZ)) continue;
-    L.boxes.push({ x: X, z: Z, hx: HX, hz: HZ, y0, y1, kind: 'wall' }); L.walls.push({ x: X, z: Z, hx: HX, hz: HZ, y0, y1, kind: 'wall' }); take(X, Z, HX, HZ);
-  }
-  const decks = [[26, 10, 3.0, 2.1, 2.5, 2.95], [-26, -10, 3.0, 2.1, 2.5, 2.95]];
-  if (s > 1.3) decks.push([16, -20, 2.6, 2.0, 2.3, 2.75], [-16, 20, 2.6, 2.0, 2.3, 2.75]);
-  for (const [x, z, hx, hz, y0, y1] of decks) {
-    const X = x * s, Z = z * s, HX = hx * s, HZ = hz * s;
-    if (!free(X, Z, HX, HZ)) continue;
-    L.decks.push({ x: X, z: Z, hx: HX, hz: HZ, y0, y1, kind: 'deck' });
-    L.boxes.push({ x: X, z: Z, hx: HX, hz: HZ, y0, y1, kind: 'deck' }); take(X, Z, HX, HZ);
-  }
-  const padFree = (x, z) => inB(x, z, 1.6, 1.6) && !L.boxes.some(b => Math.abs(x - b.x) < b.hx + 2.2 && Math.abs(z - b.z) < b.hz + 2.2 && b.y0 < 1.2);
-  const padSpots = [[40, 12], [-40, 12], [40, -12], [-40, -12], [32, 16], [-32, 16], [32, -16], [-32, -16], [12, 18], [-12, 18], [12, -18], [-12, -18], [46, 6], [-46, 6], [46, -6], [-46, -6]];
-  for (const [x0, z0] of padSpots) {
-    const x = x0 * s, z = z0 * s;
-    if (padFree(x, z) && Math.hypot(x, z) > 12 * s) L.pads.push({ x, z, r: 1.5 });
-    if (L.pads.length >= (s < 1.3 ? 12 : s < 2 ? 14 : 16)) break;
-  }
-  L.hill = { x: 0, z: 0, r: 5 * s, h: 2 };
-  return L;
-}
+
 export function hillHeight(L, x, z) { let g = 0; for (const H of (L.hills || [L.hill])) { const h = bump(H, x, z); if (h > g) g = h; } return g; }
 export const inBox = (b, x, z, pad = 0) => Math.abs(x - b.x) <= b.hx + pad && Math.abs(z - b.z) <= b.hz + pad;
+export const isPlane = b => !!(b && b.plane);
+export const isCeiling = b => !!(b && b.kind === 'ceiling');
+export function floorAt(L, x, z, yHint = 0) {
+  let g = hillHeight(L, x, z), best = Math.abs(g - yHint);
+  for (const b of L.boxes || []) {
+    if (isCeiling(b) || !inBox(b, x, z, 0.15)) continue;
+    const d = Math.abs(b.y1 - yHint);
+    if (d < best || (d <= best + 0.05 && b.y1 > g)) { g = b.y1; best = d; }
+  }
+  return g;
+}
+export function findLift(m, f, pad = 0.2) {
+  for (const v of m.layout.lifts || []) {
+    if (!inArena(m, v.x, v.z)) continue;
+    if (Math.hypot(f.x - v.x, f.z - v.z) > (v.r || LIFT.r) + pad) continue;
+    if (f.y < v.y0 - 0.6 || f.y > v.y1 + 0.8) continue;
+    return v;
+  }
+  return null;
+}
 // Floor under (x, z) for something whose feet were at yPrev: platform + hill, or the top of a box you came down onto.
 export function groundAt(m, x, z, yPrev = 99) {
   if (!inArena(m, x, z)) return -Infinity;
   let g = hillHeight(m.layout, x, z);
-  for (const b of m.layout.boxes) if (inBox(b, x, z, 0.1) && yPrev >= b.y1 - 0.3 && b.y1 > g) g = b.y1;
+  for (const b of m.layout.boxes) if (!isCeiling(b) && inBox(b, x, z, 0.1) && yPrev >= b.y1 - 0.3 && b.y1 > g) g = b.y1;
   return g;
 }
 // Line of sight between two points (eye height), against the hill and every box.
@@ -331,9 +466,15 @@ export function newMatch(map, kits, names, cpuFlags, features = {}) {
   m.f = kits.map((k, i) => fighter(i, k, map, names[i], cpuFlags[i]));
   if (mode === 'teams') { const teams = Array.isArray(features.teams) && features.teams.length ? features.teams : defaultTeams(m.f.length); m.f.forEach((f, i) => { f.team = teams[i] ?? 0; }); }
   else m.f.forEach(f => { f.team = null; });
+  if (m.layout.spawns) {
+    for (const f of m.f) {
+      const s = m.layout.spawns[f.i];
+      if (s) { f.x = s.x; f.z = s.z; const l = Math.hypot(f.x, f.z) || 1; f.fx = -f.x / l; f.fz = -f.z / l; }
+    }
+  }
   for (const f of m.f) { // everyone starts on their quadrant hill, nudged off any solid cover
     let x = f.x, z = f.z;
-    const blocked = (x, z) => m.layout.boxes.some(b => inBox(b, x, z, 0.45) && b.y0 < hillHeight(m.layout, x, z) + 1.6);
+    const blocked = (x, z) => m.layout.boxes.some(b => inBox(b, x, z, 0.45) && !isCeiling(b) && b.y0 < hillHeight(m.layout, x, z) + 1.6 && !b.plane);
     if (blocked(x, z)) { const ox = x, oz = z; for (let k = 1; k <= 16 && blocked(x, z); k++) { const a = k * 0.9, r = 0.8 * k; x = ox + Math.cos(a) * r; z = oz + Math.sin(a) * r; } f.x = x; f.z = z; }
     f.y = hillHeight(m.layout, f.x, f.z);
   }
@@ -353,24 +494,37 @@ export function act(m, f, a, dir) {
     const dl = dir ? Math.hypot(dir.x, dir.z) : 0; if (dl > 0.05) { f.dx = dir.x / dl; f.dz = dir.z / dl; } else { f.dx = f.fx; f.dz = f.fz; }
     f.dash = 0.17; f.dashWait = 0.65; m.events.push({ type: 'dash', id: f.id }); }
   // hold-to-charge: 'charge' on press, 'release' on let go. 'cast' = an instant tap (press + release).
-  if (a === 'charge' && f.cool <= 0 && f.wind <= 0 && !f.charging) {
+  if ((a === 'release' || a === 'cast' || a === 'spell' || a === 'fire' || a === 'charge') && dir && dir.y !== undefined) f.aimPt = { x: dir.x, y: dir.y, z: dir.z };
+  // second press / tap while a charge is ARMED (or still held) fires it
+  if ((a === 'fire' || a === 'charge') && f.armed && f.wind <= 0) { fireCharged(m, f); return; }
+  if (a === 'charge' && f.cool <= 0 && f.wind <= 0 && !f.charging && !f.armed) {
     if (spellOf(m, f) === 'wave') { f.casting = 'wave'; f.wind = 0.22; m.events.push({ type: 'windup', id: f.id, spell: 'wave' }); }
-    else { f.charging = true; f.chargeT = 0; f.charge = f.kit.tap; m.events.push({ type: 'chargestart', id: f.id, dmg: f.charge }); }
+    else {
+      f.charging = true; f.chargeT = 0; f.charge = f.kit.tap; m.events.push({ type: 'chargestart', id: f.id, dmg: f.charge });
+      const g = groundAt(m, f.x, f.z, f.y);
+      if (!f.ground && !f.lift && (f.air > 0.06 || f.padFly || f.vy > 1 || f.y > g + 0.3)) {
+        f.airHang = { vx: f.vx, vy: f.vy, vz: f.vz, t: 0, hold: 0, padFly: !!f.padFly };
+        m.events.push({ type: 'aircharge', id: f.id });
+      }
+    }
   }
-  if ((a === 'release' || a === 'cast') && dir && dir.y !== undefined) f.aimPt = { x: dir.x, y: dir.y, z: dir.z };
-  if (a === 'release' && f.charging) { f.charging = false; f.casting = 'burst'; f.shotDmg = f.charge; f.wind = f.kit.wind; m.events.push({ type: 'windup', id: f.id, spell: 'burst', dmg: f.charge }); }
-  if (a === 'cast') { act(m, f, 'charge'); act(m, f, 'release', f.aimPt || undefined); }
+  // let go of the charge: it stays ARMED (glow + drawn-back scepter) until a tap, a second RT press, or the timeout
+  if (a === 'release' && f.charging) armCharge(m, f);
+  if (a === 'cast') {
+    if (f.armed || f.charging) fireCharged(m, f);
+    else { f.casting = 'burst'; f.shotDmg = f.kit.tap; f.wind = f.kit.wind; m.events.push({ type: 'windup', id: f.id, spell: 'burst', dmg: f.kit.tap }); }
+  }
   // v10 context spell (screen tap / bots): a rival or a reflectable bolt inside the burst radius -> 360-degree orb burst; otherwise a bolt.
-  // An armed charge (>= one step) always fires as a charged bolt. Burst on cooldown -> bolt.
+  // An armed / held charge always fires as a charged bolt. Burst on cooldown -> bolt.
   if (a === 'spell') {
-    if (f.charging && f.charge > f.kit.tap) { act(m, f, 'release', dir); return; }
-    if (burstReady(m, f)) { if (f.charging) cancelCharge(m, f, 'burst'); act(m, f, 'deflect'); return; }
-    if (f.charging) { act(m, f, 'release', dir); return; }
+    if (f.armed || (f.charging && f.charge > f.kit.tap)) { fireCharged(m, f); return; }
+    if (burstReady(m, f)) { if (f.charging || f.armed) cancelCharge(m, f, 'burst'); act(m, f, 'deflect'); return; }
+    if (f.charging) { fireCharged(m, f); return; }
     act(m, f, 'cast', dir); return;
   }
   if (a === 'autofire') {
     if ((f.autoAmmo || 0) <= 0 || f.cool > 0 || f.wind > 0) return;
-    if (f.charging) cancelCharge(m, f, 'auto');
+    if (f.charging || f.armed) cancelCharge(m, f, 'auto');
     f.autoShot = true; act(m, f, 'cast', dir); return;
   }
   if (a === 'switch' && m.features.switchSpell && f.wind <= 0) { f.active = 1 - f.active; m.events.push({ type: 'switch', id: f.id, spell: spellOf(m, f) }); }
@@ -397,7 +551,19 @@ function melee(m, f) {
     knock(m, t, ux, uz, k.push * kb(DEFLECT.kbDmg), DEFLECT.kbDmg, 1);
     damage(m, t, DEFLECT.dmg, f.id, t.x, t.y + 1.1 * st, t.z, k.push); m.events.push({ type: 'melee', id: f.id, tgt: t.id, x: t.x, y: t.y + 1.1 * st, z: t.z }); }
 }
-export function cancelCharge(m, f, why) { if (!f.charging) return; f.charging = false; f.chargeT = 0; f.charge = 0; m.events.push({ type: 'chargecancel', id: f.id, why }); }
+export function armCharge(m, f) {
+  if (!f.charging) return;
+  f.charging = false; f.armed = true; f.armedT = ARM.time; f.shotDmg = f.charge;
+  m.events.push({ type: 'chargearm', id: f.id, dmg: f.charge });
+}
+export function fireCharged(m, f) {
+  if (!f.charging && !f.armed) return;
+  const dmg = f.charge || f.shotDmg || f.kit.tap;
+  f.charging = false; f.armed = false; f.armedT = 0; f.casting = 'burst'; f.shotDmg = dmg; f.wind = f.kit.wind;
+  m.events.push({ type: 'windup', id: f.id, spell: 'burst', dmg });
+  if (f.airHang) f.airHang.hold = AIR.shotHold;
+}
+export function cancelCharge(m, f, why) { if (!f.charging && !f.armed) return; f.charging = false; f.armed = false; f.armedT = 0; f.chargeT = 0; f.charge = 0; if (f.airHang) f.airHang = null; m.events.push({ type: 'chargecancel', id: f.id, why }); }
 export const spellOf = (m, f) => m.features.switchSpell ? f.spells[f.active] : 'burst';
 
 // angle (deg) between f's facing and the direction to o
@@ -507,8 +673,12 @@ export function move(m, f, ix, iz, dt, ax = 0, az = 0) {   // exported for onlin
   const drag = Math.exp(-(f.ground ? 2.6 : 1.3) * dt); f.vx *= drag; f.vz *= drag;
   // collide with bunkers, pillars and arch beams (circle vs box in XZ, only where the box spans the body height)
   f.bump = null;
+  const inLiftCol = !!(f.lift || findLift(m, f));
   for (const b of m.layout.boxes) {
     if (!inArena(m, b.x, b.z)) continue;            // collapsed with the edge
+    if (isCeiling(b)) continue;                     // ceilings are handled as a downward clamp below
+    // riding a lift: pass through the destination plane instead of getting stuck on its underside
+    if (inLiftCol && (isPlane(b) || b.kind === 'deck' || b.kind === 'island' || b.kind === 'sanctum')) continue;
     if (f.y >= b.y1 - 0.3 || f.y + 2.0 * scaleOf(f) <= b.y0) continue;
     const cx = Math.max(b.x - b.hx, Math.min(f.x, b.x + b.hx)), cz = Math.max(b.z - b.hz, Math.min(f.z, b.z + b.hz));
     let dx = f.x - cx, dz = f.z - cz, d = Math.hypot(dx, dz); const R = 0.45 * scaleOf(f);
@@ -519,24 +689,82 @@ export function move(m, f, ix, iz, dt, ax = 0, az = 0) {   // exported for onlin
     const wn = f.wx * dx + f.wz * dz; if (wn < 0) { f.wx -= wn * dx; f.wz -= wn * dz; }   // slide along cover, no pushing into it
     f.bump = { x: dx, z: dz };
   }
-  const old = f.y, wasGround = f.ground; f.vy -= RULES.gravity * m.mods.gravity * dt;
-  if (!f.padFly && f.vy < -PACE.maxFall) f.vy = -PACE.maxFall;       // floaty: capped fall speed (pad flights keep their exact arc)
+  // gravity lifts: step into the column and it carries you to the other plane (both directions)
+  f.liftCd = (f.liftCd || 0) - dt;
+  if (f.liftExit && Math.hypot(f.x - f.liftExit.x, f.z - f.liftExit.z) > (f.liftExit.r || LIFT.r) + 0.4) f.liftExit = null;
+  const ride = findLift(m, f);
+  if (ride && !f.lift && f.liftCd <= 0 && !f.liftExit) {
+    const mid = (ride.y0 + ride.y1) / 2;
+    f.lift = { x: ride.x, z: ride.z, y0: ride.y0, y1: ride.y1, dir: f.y >= mid - 0.4 ? -1 : 1, r: ride.r || LIFT.r };
+    m.events.push({ type: 'lift', id: f.id, x: ride.x, z: ride.z, dir: f.lift.dir });
+  } else if (!ride && f.lift) { f.liftExit = { x: f.lift.x, z: f.lift.z, r: f.lift.r }; f.lift = null; f.liftCd = 0.25; }
+  if (f.lift) {
+    const Lft = f.lift, kxz = Math.min(1, 8 * dt);
+    f.x += (Lft.x - f.x) * kxz; f.z += (Lft.z - f.z) * kxz; f.wx *= 0.5; f.wz *= 0.5; f.vx *= 0.5; f.vz *= 0.5;
+    f.vy = Lft.dir * LIFT.speed; f.padFly = false;
+  }
+  // air-charge float: heavily damp gravity and speed, slowly drift along the saved trajectory
+  const hanging = !!(f.airHang && !f.lift && !f.ground && (f.charging || f.armed || (f.airHang.hold || 0) > 0));
+  if (f.airHang) {
+    f.airHang.t = (f.airHang.t || 0) + dt;
+    if (f.airHang.hold > 0) f.airHang.hold -= dt;
+  }
+  if (hanging) {
+    const s = f.airHang, sl = Math.hypot(s.vx, s.vy, s.vz) || 1, speed = Math.max(0.55, sl * AIR.drift);
+    const k = Math.min(1, AIR.damp * dt);
+    f.vx += (s.vx / sl * speed - f.vx) * k;
+    f.vy += (s.vy / sl * speed - f.vy) * k;
+    f.vz += (s.vz / sl * speed - f.vz) * k;
+    f.wx *= 0.85; f.wz *= 0.85;
+  }
+  const old = f.y, wasGround = f.ground;
+  if (f.lift || hanging) { /* vertical motion already set */ }
+  else { f.vy -= RULES.gravity * m.mods.gravity * dt; }
+  if (!f.padFly && !hanging && !f.lift && f.vy < -PACE.maxFall) f.vy = -PACE.maxFall;       // floaty: capped fall speed (pad flights keep their exact arc)
   f.y += f.vy * dt; f.ground = false;
+  // tunnel / plane ceilings: stop upward motion when the head hits a roof (lifts punch through their destination)
+  if (!f.lift) {
+    const head = f.y + 2.0 * scaleOf(f);
+    for (const b of m.layout.boxes) {
+      if (!isCeiling(b) && !(isPlane(b) && old + 2.0 * scaleOf(f) <= b.y0 + 0.05)) continue;
+      if (!inBox(b, f.x, f.z, 0.15)) continue;
+      if (head > b.y0 && f.y < b.y1 && old + 2.0 * scaleOf(f) <= b.y0 + 0.2) { f.y = b.y0 - 2.0 * scaleOf(f); if (f.vy > 0) f.vy = 0; }
+    }
+  }
   const g = groundAt(m, f.x, f.z, old);
-  if (f.vy <= 0 && f.y <= g && old >= g - 0.6) { if (!wasGround && f.air > 0.25) m.events.push({ type: 'land', id: f.id }); f.y = g; f.vy = 0; f.jumps = 0; f.ground = true; f.padFly = false; }
+  const arrivingLift = f.lift && f.lift.dir > 0 && f.y >= f.lift.y1 - 0.15;
+  const leavingLift = f.lift && f.lift.dir < 0 && f.y <= f.lift.y0 + 0.2;
+  if (f.lift && (arrivingLift || leavingLift)) {
+    f.y = arrivingLift ? f.lift.y1 : Math.max(g, f.lift.y0); f.vy = 0; f.jumps = 0; f.ground = true; f.liftExit = { x: f.lift.x, z: f.lift.z, r: f.lift.r }; f.lift = null; f.padFly = false; f.liftCd = 0.25;
+    if (arrivingLift && !wasGround) m.events.push({ type: 'land', id: f.id });
+  } else if (!f.lift && f.vy <= 0 && f.y <= g && old >= g - 0.6) { if (!wasGround && f.air > 0.25) m.events.push({ type: 'land', id: f.id }); f.y = g; f.vy = 0; f.jumps = 0; f.ground = true; f.padFly = false; }
   f.air = f.ground ? 0 : (f.air || 0) + dt;
+  if (f.airHang && (f.ground || (f.airHang.hold <= 0 && !f.charging && !f.armed))) {
+    if (!f.charging && !f.armed && f.airHang.hold <= 0 && !f.ground) {
+      f.vx = f.airHang.vx; f.vy = f.airHang.vy; f.vz = f.airHang.vz; f.padFly = !!f.airHang.padFly;
+      m.events.push({ type: 'airresume', id: f.id });
+    }
+    if (f.ground || (!f.charging && !f.armed && f.airHang.hold <= 0)) f.airHang = null;
+  }
   // launch pads around the perimeter throw you toward the middle of the field
   f.padCd = (f.padCd || 0) - dt;
-  if (f.ground && f.padCd <= 0) for (const p of m.layout.pads) if (inArena(m, p.x, p.z) && Math.hypot(f.x - p.x, f.z - p.z) < p.r) {
+  f.launchCd = (f.launchCd || 0) - dt;
+  if (f.ground && !f.lift && f.launchCd <= 0) for (const p of (m.layout.launchers || [])) if (inArena(m, p.x, p.z) && Math.hypot(f.x - p.x, f.z - p.z) < (p.r || LAUNCH.r)) {
+    f.vy = LAUNCH.vy; f.vx *= 0.25; f.vz *= 0.25; f.ground = false; f.jumps = 1; f.launchCd = LAUNCH.cd; f.padFly = true; f.wx = f.wz = 0;
+    m.events.push({ type: 'launch', id: f.id, x: p.x, z: p.z }); break;
+  }
+  if (f.ground && f.padCd <= 0 && !f.lift && (f.launchCd || 0) < LAUNCH.cd - 0.05) for (const p of m.layout.pads) if (inArena(m, p.x, p.z) && Math.hypot(f.x - p.x, f.z - p.z) < p.r) {
     // fling toward the middle: land on the centre hill's slope (not the tower), flight time grows with distance but is capped
-    const H = m.layout.hill, tx = H.x - f.x, tz = H.z - f.z, full = Math.hypot(tx, tz) || 1, D = Math.max(4, full - H.r * 0.55), T = Math.min(2.8, 1.1 + D / 80) * PACE.padTime, k = 1.3;
-    const lx = f.x + tx / full * D, lz = f.z + tz / full * D, g = RULES.gravity * m.mods.gravity;
+    const H = m.layout.hill || { x: 0, z: 0, r: 5 }, tx = H.x - f.x, tz = H.z - f.z, full = Math.hypot(tx, tz) || 1, D = Math.max(4, full - H.r * 0.55), T = Math.min(2.8, 1.1 + D / 80) * PACE.padTime, k = 1.3;
+    const lx = f.x + tx / full * D, lz = f.z + tz / full * D, grav = RULES.gravity * m.mods.gravity;
     const v = D * k / (1 - Math.exp(-k * T)); f.vx = tx / full * v; f.vz = tz / full * v;
-    f.vy = (hillHeight(m.layout, lx, lz) + 0.5 * g * T * T) / T; f.ground = false; f.jumps = 1; f.padCd = 1.2; f.padFly = true; f.wx = f.wz = 0;
+    f.vy = (hillHeight(m.layout, lx, lz) + 0.5 * grav * T * T) / T; f.ground = false; f.jumps = 1; f.padCd = 1.2; f.padFly = true; f.wx = f.wz = 0;
     m.events.push({ type: 'pad', id: f.id, x: p.x, z: p.z }); break;
   }
   if (f.charging) { const before = f.charge; f.chargeT += dt; f.charge = chargeDamage(f.kit, f.chargeT);
     if (f.charge > before) m.events.push({ type: 'chargestep', id: f.id, dmg: f.charge, full: f.charge >= CHARGE.max }); }
+  if (f.armed) { f.armedT = (f.armedT || 0) - dt; if (f.armedT <= 0) fireCharged(m, f); }
+  if (f.airHang && f.airHang.t >= AIR.cap && (f.charging || f.armed)) fireCharged(m, f);
   if (f.size) { f.size.t -= dt; if (f.size.t <= 0) { m.events.push({ type: 'sizeend', id: f.id, kind: f.size.kind }); f.size = null; } }
   f.dash -= dt; f.dashWait -= dt; f.cool -= dt; f.hitFlash -= dt; f.safe -= dt; f.deflect = Math.max(0, (f.deflect || 0) - dt); f.deflectCool = (f.deflectCool || 0) - dt;
   if (f.stun > 0) { f.stun -= dt; if (f.stun <= 0) { f.stun = 0; f.tumble = 0; } }
@@ -573,7 +801,7 @@ function damage(m, t, dmg, by, x, y, z, power) {
 }
 function out(m, f, how) {
   if (!f.alive) return;
-  f.alive = false; f.charging = false; m.elim.push(f.id);
+  f.alive = false; f.charging = false; f.armed = false; f.armedT = 0; f.airHang = null; m.elim.push(f.id);
   const by = f.lastHit ? m.f.find(o => o.id === f.lastHit) : null; if (by) by.kos++;
   m.events.push({ type: 'eliminated', id: f.id, by: by ? by.id : null, how, x: f.x, y: f.y, z: f.z });
 }
@@ -754,14 +982,20 @@ function pickKind(m) { const ks = Object.entries(POWERUPS.kinds), tot = ks.reduc
 // Drop spot: usually within reach of a random living fighter, never on cover, and spaced away from other pickups.
 export function dropPickup(m, kind = pickKind(m), x, z) {
   const alive = (m.f || []).filter(f => f.alive), sep = m.cur.w * 0.18;
+  const blocks = b => !isCeiling(b) && !b.plane && b.y0 < 2.5;
+  const spots = m.layout.pickSpots || [];
+  if (x === undefined && spots.length && m.rng() < 0.5) {
+    const s = spots[Math.floor(m.rng() * spots.length)];
+    if (Math.abs(s.x) <= m.cur.w * 0.42 && Math.abs(s.z) <= m.cur.d * 0.42 && !m.pickups.some(p => Math.hypot(p.x - s.x, p.z - s.z) < sep * 0.6)) { x = s.x; z = s.z; }
+  }
   for (let t = 0; x === undefined && t < 60; t++) { let px, pz; const near = alive.length && t < 40 && m.rng() < 0.75;
     if (near) { const a = alive[Math.floor(m.rng() * alive.length)], ang = m.rng() * Math.PI * 2, rr = 6 + m.rng() * m.cur.w * 0.15; px = a.x + Math.cos(ang) * rr; pz = a.z + Math.sin(ang) * rr; }
     else { px = (m.rng() - 0.5) * m.cur.w * 0.8; pz = (m.rng() - 0.5) * m.cur.d * 0.8; }
     if (Math.abs(px) > m.cur.w * 0.42 || Math.abs(pz) > m.cur.d * 0.42) continue;
     if (t < 50 && m.pickups.some(p => Math.hypot(p.x - px, p.z - pz) < sep)) continue;
-    if (!m.layout.boxes.some(b => Math.abs(px - b.x) < b.hx + 1 && Math.abs(pz - b.z) < b.hz + 1)) { x = px; z = pz; } }
+    if (!m.layout.boxes.some(b => blocks(b) && Math.abs(px - b.x) < b.hx + 1 && Math.abs(pz - b.z) < b.hz + 1)) { x = px; z = pz; } }
   if (x === undefined) return null;
-  const ammo = kind === 'ammo', p = { id: 'u' + (m.puid = (m.puid || 0) + 1), kind, x, z, y: hillHeight(m.layout, x, z), fall: ammo ? AUTO.fallTime : POWERUPS.fallTime, life: ammo ? AUTO.life : POWERUPS.life };
+  const ammo = kind === 'ammo', p = { id: 'u' + (m.puid = (m.puid || 0) + 1), kind, x, z, y: floorAt(m.layout, x, z, 99), fall: ammo ? AUTO.fallTime : POWERUPS.fallTime, life: ammo ? AUTO.life : POWERUPS.life };
   m.pickups.push(p); m.events.push({ type: 'drop', id: p.id, kind, x, z, y: p.y, fall: p.fall }); return p;
 }
 function applyPickup(m, f, p) {
@@ -798,7 +1032,7 @@ function navGoal(m, me, tgt, brain, pu, dist, ux, uz, want) {
   if (pu) return clampG({ x: pu.p.x, z: pu.p.z, mode: 'pickup' });
   if (me.hp <= NAVAI.low && tgt.hp > me.hp) {         // retreat behind the nearest tall cover, on the far side from the threat
     let best = null, bd = 1e9;
-    for (const b of m.layout.boxes) { if (b.y1 - b.y0 < NAVAI.coverH || b.y0 > 0.5 || !inArena(m, b.x, b.z) || b.kind === 'tower' || b.kind === 'spire') continue;
+    for (const b of m.layout.boxes) { if (b.y1 - b.y0 < NAVAI.coverH || b.y0 > 0.5 || isCeiling(b) || b.plane || !inArena(m, b.x, b.z) || b.kind === 'tower' || b.kind === 'spire') continue;
       const ax = b.x - tgt.x, az = b.z - tgt.z, al = Math.hypot(ax, az) || 1, r = Math.max(b.hx, b.hz) + NAVAI.coverGap;
       const sx = b.x + ax / al * r, sz = b.z + az / al * r, d = Math.hypot(sx - me.x, sz - me.z) + (Math.hypot(sx - tgt.x, sz - tgt.z) < 6 ? 99 : 0);
       if (d < bd) { bd = d; best = { x: sx, z: sz, cover: b }; } }
@@ -815,11 +1049,16 @@ function navGoal(m, me, tgt, brain, pu, dist, ux, uz, want) {
 function navSteer(m, me, brain, g, dt) {
   brain.pathT = (brain.pathT ?? 0) - dt; brain.mode = g.mode;
   if (!brain.path || brain.pathT <= 0 || Math.hypot(g.x - (brain.goal?.x ?? 1e9), g.z - (brain.goal?.z ?? 1e9)) > 2.5) {
-    brain.path = m.nav.path(me.x, me.z, g.x, g.z) || null; brain.goal = { x: g.x, z: g.z }; brain.pathT = NAVAI.repath; brain.wp = 1; }
+    brain.path = m.nav.path(me.x, me.z, g.x, g.z, me.y) || null; brain.goal = { x: g.x, z: g.z }; brain.pathT = NAVAI.repath; brain.wp = 1; }
   const P = brain.path; if (!P || P.length < 2) return null;
-  while (brain.wp < P.length - 1 && Math.hypot(P[brain.wp].x - me.x, P[brain.wp].z - me.z) < NAVAI.reach) brain.wp++;
-  const q = P[brain.wp], dx = q.x - me.x, dz = q.z - me.z, d = Math.hypot(dx, dz);
-  if (brain.wp >= P.length - 1 && d < NAVAI.reach) return null;
+  const near = p => Math.hypot(p.x - me.x, p.z - me.z) < NAVAI.reach && Math.abs((p.y ?? me.y) - me.y) < 2.2;
+  while (brain.wp < P.length - 1 && near(P[brain.wp])) brain.wp++;
+  const q = P[brain.wp], dx = q.x - me.x, dz = q.z - me.z, d = Math.hypot(dx, dz), dy = (q.y ?? me.y) - me.y;
+  if (d < (LIFT.r + 0.5) && Math.abs(dy) > 2.2) {
+    if (d > 0.25 && !me.lift) return { x: dx / d, z: dz / d };
+    return d > 0.05 ? { x: dx / d * 0.35, z: dz / d * 0.35 } : { x: 0, z: 0 };
+  }
+  if (brain.wp >= P.length - 1 && d < NAVAI.reach && Math.abs(dy) < 2.2) return null;
   return { x: dx / (d || 1), z: dz / (d || 1) };
 }
 export function cpu(m, me, brain, dt) {
@@ -871,16 +1110,17 @@ export function cpu(m, me, brain, dt) {
     const rx = me.x - s.x, rz = me.z - s.z, rd = Math.hypot(rx, rz), sp = Math.hypot(s.vx, s.vz);
     if (rd < sp * 0.35 && (rx * s.vx + rz * s.vz) / (rd * sp) > 0.9 && R() < brain.dodge) { act(m, me, 'jump'); break; }
   }
-  if (me.cool <= 0 && !me.charging && burstReady(m, me) && R() < dt * (brain.melee ?? 1.2)) act(m, me, 'spell');   // close up: the spell becomes the orb burst (same rule as a screen tap)
+  if (me.armed && me.wind <= 0) { act(m, me, 'fire', { x: tgt.x, y: tgt.y + 0.15, z: tgt.z }); brain.t = brain.delay * (0.6 + R() * 0.8); }
+  if (me.cool <= 0 && !me.charging && !me.armed && burstReady(m, me) && R() < dt * (brain.melee ?? 1.2)) act(m, me, 'spell');   // close up: the spell becomes the orb burst (same rule as a screen tap)
   if (me.bump) { inp.x += -me.bump.z * brain.strafe * 1.2; inp.z += me.bump.x * brain.strafe * 1.2; }
   const clear = losF(m, me, tgt);
   if (m.features.switchSpell && me.wind <= 0) { const want = dist < 3.2 * map.rScale * 0.9 ? 1 : 0; if (me.active !== want) act(m, me, 'switch'); }
   if (me.charging) {
     me.fx = ux; me.fz = uz;
-    if (me.chargeT >= brain.hold || (!clear && me.chargeT > 0.2) || dist > me.kit.range) { act(m, me, 'release', me.charge > me.kit.tap && clear ? { x: tgt.x, y: tgt.y + 0.15, z: tgt.z } : undefined); brain.t = brain.delay * (0.6 + R() * 0.8); }
+    if (me.chargeT >= brain.hold || (!clear && me.chargeT > 0.2) || dist > me.kit.range) { const aim = me.charge > me.kit.tap && clear ? { x: tgt.x, y: tgt.y + 0.15, z: tgt.z } : undefined; act(m, me, 'release', aim); act(m, me, 'fire', aim); brain.t = brain.delay * (0.6 + R() * 0.8); }
     return inp;
   }
-  if (clear && brain.t <= 0 && me.cool <= 0 && me.wind <= 0 && (spellOf(m, me) === 'wave' ? dist < 3.2 * map.rScale : dist < me.kit.range * 0.95) && Math.abs(tgt.y - me.y) < 2.5) {
+  if (clear && brain.t <= 0 && me.cool <= 0 && me.wind <= 0 && (spellOf(m, me) === 'wave' ? dist < 3.2 * map.rScale : dist < me.kit.range * 0.95)) {
     me.fx = ux; me.fz = uz; inp.x = ux * 0.01; inp.z = uz * 0.01;   // face target
     // sometimes hold a charged shot: more often when the target is far away, or when one step would finish them
     const finish = tgt.hp <= me.kit.tap + me.kit.step;
