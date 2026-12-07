@@ -4,7 +4,7 @@
 import http from 'node:http';
 import { Server, Room, matchMaker } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { newMatch, mapOf, loadout, step, act, cpu, MAPS, THEMES } from './sim.js';
+import { newMatch, mapOf, loadout, step, act, cpu, MAPS, THEMES, defaultTeams } from './sim.js';
 
 const PORT = +(process.env.PORT || 2567);
 const ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://phatanimal.github.io,http://localhost,http://127.0.0.1').split(',').map(s => s.trim()).filter(Boolean);
@@ -22,7 +22,7 @@ const sanitizeLook = l => { if (!l || typeof l !== 'object') return null; const 
 // round floats so snapshots stay small
 const R = v => typeof v === 'number' ? (Number.isInteger(v) ? v : Math.round(v * 1000) / 1000) : v;
 const FSKIP = new Set(['kit', 'name', 'cpu', 'spells', 'muzzle']);
-const packF = f => { const o = {}; for (const k in f) { if (FSKIP.has(k)) continue; const v = f[k]; o[k] = v && typeof v === 'object' ? JSON.parse(JSON.stringify(v, (_, x) => R(x))) : R(v); } o.lock = f.lock || null; o.lookId = f.lookId || null; o.lookT = R(f.lookT || 0); o.losT = R(f.losT || 0); return o; };
+const packF = f => { const o = {}; for (const k in f) { if (FSKIP.has(k)) continue; const v = f[k]; o[k] = v && typeof v === 'object' ? JSON.parse(JSON.stringify(v, (_, x) => R(x))) : R(v); } o.lock = f.lock || null; o.lookId = f.lookId || null; o.lookT = R(f.lookT || 0); o.losT = R(f.losT || 0); o.team = f.team ?? null; return o; };
 const packShot = s => { const o = {}; for (const k in s) o[k] = R(s[k]); return o; };
 
 const BAD = /\b(fuck|shit|asshole|bitch|cunt|nigger|nigga|faggot|retard|whore|slut|cock|dick|piss|bastard)[a-z]*\b/gi;
@@ -40,13 +40,13 @@ class DobeeRoom extends Room {
   onCreate(options) {
     const code = newCode(); if (!code) throw new Error('no free room code'); this.roomId = code; this.code = code;
     this.autoDispose = true; this.phase = 'lobby'; this.players = new Map();   // sessionId -> { name, look, power, slot, host, ready }
-    this.size = MAPS[options.size] ? options.size : 'small'; this.arena = THEMES[options.arena] ? options.arena : 'field'; this.bots = false;
+    this.size = MAPS[options.size] ? options.size : 'small'; this.arena = THEMES[options.arena] ? options.arena : 'field'; this.bots = false; this.mode = options.mode === 'teams' ? 'teams' : 'ffa';
     this.chat = []; this.chatN = 0;
     this.botLooks = Array.isArray(options.botLooks) ? options.botLooks.map(sanitizeLook).filter(Boolean).slice(0, 4) : [];
     this.setMetadata({ code, phase: 'lobby' });
     this.onMessage('in', (c, msg) => this.onInput(c, msg));
     this.onMessage('start', c => { const p = this.players.get(c.sessionId); if (p?.host && this.phase === 'lobby') this.startMatch(); });
-    this.onMessage('settings', (c, msg) => { const p = this.players.get(c.sessionId); if (!p?.host || this.phase !== 'lobby') return; if (MAPS[msg?.size]) this.size = msg.size; if (THEMES[msg?.arena]) this.arena = msg.arena; if (typeof msg?.bots === 'boolean') this.bots = msg.bots; this.sendLobby(); });
+    this.onMessage('settings', (c, msg) => { const p = this.players.get(c.sessionId); if (!p?.host || this.phase !== 'lobby') return; if (MAPS[msg?.size]) this.size = msg.size; if (THEMES[msg?.arena]) this.arena = msg.arena; if (typeof msg?.bots === 'boolean') this.bots = msg.bots; if (msg?.mode === 'teams' || msg?.mode === 'ffa') this.mode = msg.mode; this.sendLobby(); });
     this.onMessage('look', (c, msg) => { const p = this.players.get(c.sessionId); if (!p || this.phase !== 'lobby') return; const l = sanitizeLook(msg?.look); if (l) p.look = l; if (msg?.name) p.name = clean(msg.name); this.sendLobby(); });
     this.onMessage('ping', (c, msg) => c.send('pong', { t: msg?.t }));
     this.onMessage('chat', (c, msg) => this.onChat(c, msg));
@@ -76,7 +76,7 @@ class DobeeRoom extends Room {
   onDispose() { codes.delete(this.code); console.log(`[room ${this.code}] disposed`); }
 
   lobbyMsg() {
-    return { code: this.code, phase: this.phase, size: this.size, arena: this.arena, bots: !!this.bots, chat: this.chat,
+    return { code: this.code, phase: this.phase, size: this.size, arena: this.arena, bots: !!this.bots, mode: this.mode || 'ffa', chat: this.chat,
       players: [...this.players.entries()].map(([sid, p]) => ({ sid, name: p.name, slot: p.slot, host: p.host, mask: p.look.mask })).sort((a, b) => a.slot - b.slot) };
   }
   sendLobby() { this.setMetadata({ code: this.code, phase: this.phase }); this.broadcast('lobby', this.lobbyMsg()); }
@@ -95,7 +95,9 @@ class DobeeRoom extends Room {
     if (this.bots) list.forEach(p => { p.mi = p.slot; });
     else list.forEach((p, i) => { p.mi = i; });
     const kits = seats.map(s => loadout(s.power, map));
-    this.match = newMatch(map, kits, seats.map(s => s.name), seats.map(s => !s.human), {});
+    const mode = this.mode === 'teams' ? 'teams' : 'ffa';
+    const teams = mode === 'teams' ? defaultTeams(seats.length) : undefined;
+    this.match = newMatch(map, kits, seats.map(s => s.name), seats.map(s => !s.human), { mode, teams });
     this.brains = this.match.f.map(() => ({ delay: 0.95 * (0.85 + Math.random() * 0.3), dodge: 0.4, charge: 0.3, strafe: Math.random() < 0.5 ? 1 : -1 }));
     this.seats = seats; this.matchId = `${this.code}-${Date.now().toString(36)}`; this.frame = 0; this.evBuf = []; this.shotN = 0; this.endAt = 0;
     for (const p of this.players.values()) { p.inputs = { x: 0, z: 0, ax: 0, az: 0 }; p.acts = []; p.seq = 0; }
@@ -103,7 +105,7 @@ class DobeeRoom extends Room {
     for (const c of this.clients) c.send('start', this.startMsg(c.sessionId));
     console.log(`[room ${this.code}] match ${this.matchId} start: ${seats.map(s => (s.human ? 'H:' : 'B:') + s.name).join(', ')}`);
   }
-  startMsg(sid) { const p = this.players.get(sid); return { matchId: this.matchId, size: this.size, arena: this.arena, you: p ? (p.mi ?? p.slot) : -1, seats: this.seats.map(s => ({ ...s, human: s.human })), seed: this.match.seed }; }
+  startMsg(sid) { const p = this.players.get(sid); return { matchId: this.matchId, size: this.size, arena: this.arena, mode: this.match?.mode || this.mode || 'ffa', teams: (this.match?.f || []).map(f => f.team), you: p ? (p.mi ?? p.slot) : -1, seats: this.seats.map(s => ({ ...s, human: s.human, team: this.match?.f[s.slot]?.team ?? null })), seed: this.match.seed }; }
 
   onChat(client, msg) {
     const p = this.players.get(client.sessionId); if (!p) return;
@@ -143,7 +145,7 @@ class DobeeRoom extends Room {
   }
   snapshot() {
     const m = this.match, ev = this.evBuf; this.evBuf = [];
-    const base = { t: R(m.t), clock: R(m.clock), pause: R(m.pause), cur: m.cur, mods: m.mods, over: m.over, winner: m.winner, elim: m.elim, warned: !!m.warned, shrinking: !!m.shrinking,
+    const base = { t: R(m.t), clock: R(m.clock), pause: R(m.pause), cur: m.cur, mods: m.mods, over: m.over, winner: m.winner, winnerTeam: m.winnerTeam ?? null, mode: m.mode || 'ffa', elim: m.elim, warned: !!m.warned, shrinking: !!m.shrinking,
       schedule: m.schedule, pickups: m.pickups.map(packShot), shots: m.shots.map(packShot), f: m.f.map(packF), ev };
     for (const c of this.clients) { const p = this.players.get(c.sessionId); c.send('s', { ...base, ack: p ? p.seq : 0, st: Date.now() }); }
   }

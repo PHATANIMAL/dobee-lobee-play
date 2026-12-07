@@ -105,13 +105,25 @@ const LAYOUT = {
 };
 // Arena themes (selectable in the lobby; every theme comes in Small / Medium / Large):
 //  field = floating football field (hills, tower, food trucks, rocks); neo = "Neo Skyway", a smooth futuristic level.
-export const THEMES = { field: { id: 'field', name: 'Football Field' }, neo: { id: 'neo', name: 'Neo Skyway' } };
+export const THEMES = { field: { id: 'field', name: 'Football Field' }, neo: { id: 'neo', name: 'Neo Skyway' }, candy: { id: 'candy', name: 'Candy Caldera' }, temple: { id: 'temple', name: 'Jade Temple' } };
+export const TEAMS = { 0: { id: 0, name: 'Lime', color: '#b8fa49' }, 1: { id: 1, name: 'Purple', color: '#a35bff' } };
+export const sameTeam = (a, b) => !!(a && b && a !== b && a.team != null && a.team === b.team);
+export const foesOf = (m, f) => (m.f || []).filter(o => o !== f && o.alive && !sameTeam(f, o));
+export function defaultTeams(n) { if (n <= 1) return [0]; if (n === 2) return [0, 1]; if (n === 3) return [0, 0, 1]; return [0, 0, 1, 1]; }
+export function balanceTeams(picks, n = (picks && picks.length) || 4) {
+  const teams = Array.from({ length: n }, (_, i) => (picks?.[i] === 0 || picks?.[i] === 1 ? picks[i] : null));
+  if (!teams.some(v => v != null)) return defaultTeams(n);
+  for (let i = 0; i < n; i++) if (teams[i] == null) { const c0 = teams.filter(t => t === 0).length, c1 = teams.filter(t => t === 1).length; teams[i] = c0 <= c1 ? 0 : 1; }
+  return teams;
+}
 export const mapOf = (size = 'small', theme = 'field') => { const b = MAPS[size] || MAPS.small, t = THEMES[theme] ? theme : 'field';
   return t === 'field' ? b : { ...b, theme: t, label: THEMES[t].name }; };
 export const TRUCK_OTHERS = ['pizza', 'burger', 'hotdog', 'donut', 'ramen', 'bbq'];
 function rng(seed) { return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296); }
 export function makeLayout(map) {
   if (map.theme === 'neo') return makeNeoLayout(map);
+  if (map.theme === 'candy') return makeCandyLayout(map);
+  if (map.theme === 'temple') return makeTempleLayout(map);
   const c = LAYOUT[map.id] || LAYOUT.small, r = rng(map.w * 7919 + map.d * 104729), hw = map.w / 2, hd = map.d / 2;
   const L = { hill: { x: 0, z: 0, r: c.hillR, h: c.hillH }, hills: [], tower: null, trucks: [], boxes: [], pads: [], arches: [] };
   L.hills.push(L.hill);
@@ -149,7 +161,7 @@ export function makeLayout(map) {
 //  hill  {x,z,r,h}            cosine dome
 //  mesa  {x,z,r,h,top}        flat top of radius `top`, smooth cosine shoulder out to r
 //  ridge {x,z,x2,z2,r,h,h2,top}  rounded wall / causeway along a segment; height blends h -> h2 (a ramp between tiers)
-const bump = (H, x, z) => { let d, h = H.h;
+export const bump = (H, x, z) => { let d, h = H.h;
   if (H.x2 !== undefined) { const ex = H.x2 - H.x, ez = H.z2 - H.z, L2 = ex * ex + ez * ez || 1, t = Math.max(0, Math.min(1, ((x - H.x) * ex + (z - H.z) * ez) / L2));
     d = Math.hypot(x - H.x - ex * t, z - H.z - ez * t); if (H.h2 !== undefined) { const u = t * t * (3 - 2 * t); h = H.h + (H.h2 - H.h) * u; } }
   else d = Math.hypot(x - H.x, z - H.z);
@@ -201,6 +213,99 @@ function makeNeoLayout(map) {
   });
   return L;
 }
+
+function makeCandyLayout(map) {
+  const s = map.w / 100, L = { theme: 'candy', hill: null, hills: [], tower: null, trucks: [], rocks: [], pods: [], decks: [], walls: [], ramps: [], boxes: [], pads: [], arches: [] };
+  const inB = (x, z, hx, hz) => Math.abs(x) + hx < map.w / 2 - 2 && Math.abs(z) + hz < map.d / 2 - 2;
+  const taken = [];
+  const free = (x, z, hx, hz) => inB(x, z, hx, hz) && taken.every(t => Math.abs(x - t.x) >= hx + t.hx + 1.2 || Math.abs(z - t.z) >= hz + t.hz + 1.2);
+  const take = (x, z, hx, hz) => { taken.push({ x, z, hx, hz }); };
+  L.hills.push({ x: 0, z: 0, r: 16 * s, h: 7.4, top: 3.4 * s, kind: 'mesa' });
+  for (const [sx, sz] of SPAWNS) {
+    const x = sx * map.w * 0.5, z = sz * map.d * 0.5;
+    L.hills.push({ x, z, r: 7.2 * s, h: 3.5, top: 2.4 * s, kind: 'mesa' });
+    L.hills.push({ x, z, x2: x * 0.42, z2: z * 0.42, r: 3.4 * s, h: 3.5, h2: 5.2, top: 1.4 * s, kind: 'ridge' });
+  }
+  const pops = [
+    [18, 8, 0.7, 0.7, 0, 3.4, 'pop'], [-16, 11, 0.7, 0.7, 0, 3.4, 'pop'], [15, -12, 0.7, 0.7, 0, 3.2, 'pop'], [-18, -8, 0.7, 0.7, 0, 3.4, 'pop'],
+    [28, 0, 2.2, 1.4, 0, 2.0, 'gummy'], [-28, 0, 2.2, 1.4, 0, 2.0, 'gummy'], [0, 16, 1.6, 2.0, 0, 1.8, 'gummy'], [0, -16, 1.6, 2.0, 0, 1.8, 'gummy'],
+    [22, 16, 1.4, 1.0, 0, 1.6, 'gummy'], [-22, -16, 1.4, 1.0, 0, 1.6, 'gummy'], [10, 20, 0.8, 0.8, 0, 2.8, 'pop'], [-10, -20, 0.8, 0.8, 0, 2.8, 'pop']
+  ];
+  for (const [x, z, hx, hz, y0, y1, kind] of pops) {
+    const X = x * s, Z = z * s, HX = hx * Math.min(s, 1.4), HZ = hz * Math.min(s, 1.4);
+    if (Math.hypot(X, Z) < 8 * s || !free(X, Z, HX, HZ)) continue;
+    L.boxes.push({ x: X, z: Z, hx: HX, hz: HZ, y0, y1: y1 * Math.min(1.15, 0.85 + 0.15 * s), kind }); take(X, Z, HX, HZ);
+  }
+  const decks = [[24, -8, 3.2, 2.2, 2.6, 3.05], [-24, 8, 3.2, 2.2, 2.6, 3.05]];
+  if (s > 1.3) decks.push([20, 18, 2.8, 2.0, 2.4, 2.85], [-20, -18, 2.8, 2.0, 2.4, 2.85]);
+  for (const [x, z, hx, hz, y0, y1] of decks) {
+    const X = x * s, Z = z * s, HX = hx * s, HZ = hz * s;
+    if (!free(X, Z, HX, HZ)) continue;
+    L.decks.push({ x: X, z: Z, hx: HX, hz: HZ, y0, y1, kind: 'deck' });
+    L.boxes.push({ x: X, z: Z, hx: HX, hz: HZ, y0, y1, kind: 'deck' }); take(X, Z, HX, HZ);
+  }
+  const padFree = (x, z) => inB(x, z, 1.6, 1.6) && !L.boxes.some(b => Math.abs(x - b.x) < b.hx + 2.2 && Math.abs(z - b.z) < b.hz + 2.2 && b.y0 < 1.2);
+  const nPad = s < 1.3 ? 12 : s < 2 ? 14 : 16;
+  for (let i = 0; i < nPad; i++) {
+    const a = (i + 0.5) * Math.PI * 2 / nPad + 0.12, r = Math.min(map.w, map.d) * 0.42;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r * (map.d / map.w);
+    if (padFree(x, z) && Math.hypot(x, z) > 10 * s) L.pads.push({ x, z, r: 1.5 });
+  }
+  if (L.pads.length < 8) {
+    for (const [x0, z0] of [[40, 12], [-40, 12], [40, -12], [-40, -12], [30, 16], [-30, -16], [12, 18], [-12, -18]]) {
+      const x = x0 * s, z = z0 * s;
+      if (padFree(x, z)) L.pads.push({ x, z, r: 1.5 });
+    }
+  }
+  L.hill = { x: 0, z: 0, r: 5 * s, h: 2 };
+  return L;
+}
+function makeTempleLayout(map) {
+  const s = map.w / 100, L = { theme: 'temple', hill: null, hills: [], tower: null, trucks: [], rocks: [], pods: [], decks: [], walls: [], ramps: [], boxes: [], pads: [], arches: [] };
+  const inB = (x, z, hx, hz) => Math.abs(x) + hx < map.w / 2 - 2 && Math.abs(z) + hz < map.d / 2 - 2;
+  const taken = [];
+  const free = (x, z, hx, hz) => inB(x, z, hx, hz) && taken.every(t => Math.abs(x - t.x) >= hx + t.hx + 1.2 || Math.abs(z - t.z) >= hz + t.hz + 1.2);
+  const take = (x, z, hx, hz) => { taken.push({ x, z, hx, hz }); };
+  L.hills.push({ x: 0, z: 0, r: 20 * s, h: 2.3, top: 14 * s, kind: 'mesa' });
+  L.hills.push({ x: 0, z: 0, r: 13 * s, h: 4.5, top: 8.2 * s, kind: 'mesa' });
+  L.hills.push({ x: 0, z: 0, r: 7.2 * s, h: 6.6, top: 3.6 * s, kind: 'mesa' });
+  L.boxes.push({ x: 0, z: 0, hx: 2.2 * s, hz: 2.2 * s, y0: 6.6, y1: 9.2, kind: 'shrine' }); take(0, 0, 2.2 * s, 2.2 * s);
+  for (const [sx, sz] of SPAWNS) {
+    const x = sx * map.w * 0.5, z = sz * map.d * 0.5;
+    L.hills.push({ x, z, r: 6.6 * s, h: 2.0, top: 3.2 * s, kind: 'mesa' });
+    L.hills.push({ x, z, x2: x * 0.28, z2: z * 0.28, r: 2.8 * s, h: 2.0, h2: 2.3, top: 1.6 * s, kind: 'ridge' });
+    L.hills.push({ x: x * 0.28, z: z * 0.28, x2: x * 0.12, z2: z * 0.12, r: 2.4 * s, h: 2.3, h2: 4.5, top: 1.4 * s, kind: 'ridge' });
+  }
+  const cols = [[14, 8], [14, -8], [-14, 8], [-14, -8], [22, 4], [22, -4], [-22, 4], [-22, -4], [8, 18], [-8, 18], [8, -18], [-8, -18]];
+  for (const [x, z] of cols) {
+    const X = x * s, Z = z * s, hx = 0.7 * Math.min(s, 1.3), hz = 0.7 * Math.min(s, 1.3);
+    if (Math.hypot(X, Z) < 6 * s || !free(X, Z, hx, hz)) continue;
+    L.boxes.push({ x: X, z: Z, hx, hz, y0: 0, y1: 4.2, kind: 'column' }); take(X, Z, hx, hz);
+  }
+  const walls = [[18, 0, 0.7, 5.5, 0, 2.2], [-18, 0, 0.7, 5.5, 0, 2.2], [0, 14, 5.5, 0.7, 0, 2.0], [0, -14, 5.5, 0.7, 0, 2.0]];
+  for (const [x, z, hx, hz, y0, y1] of walls) {
+    const X = x * s, Z = z * s, HX = hx * Math.min(s, 1.35), HZ = hz * Math.min(s, 1.35);
+    if (Math.hypot(X, Z) < 8 * s || !free(X, Z, HX, HZ)) continue;
+    L.boxes.push({ x: X, z: Z, hx: HX, hz: HZ, y0, y1, kind: 'wall' }); L.walls.push({ x: X, z: Z, hx: HX, hz: HZ, y0, y1, kind: 'wall' }); take(X, Z, HX, HZ);
+  }
+  const decks = [[26, 10, 3.0, 2.1, 2.5, 2.95], [-26, -10, 3.0, 2.1, 2.5, 2.95]];
+  if (s > 1.3) decks.push([16, -20, 2.6, 2.0, 2.3, 2.75], [-16, 20, 2.6, 2.0, 2.3, 2.75]);
+  for (const [x, z, hx, hz, y0, y1] of decks) {
+    const X = x * s, Z = z * s, HX = hx * s, HZ = hz * s;
+    if (!free(X, Z, HX, HZ)) continue;
+    L.decks.push({ x: X, z: Z, hx: HX, hz: HZ, y0, y1, kind: 'deck' });
+    L.boxes.push({ x: X, z: Z, hx: HX, hz: HZ, y0, y1, kind: 'deck' }); take(X, Z, HX, HZ);
+  }
+  const padFree = (x, z) => inB(x, z, 1.6, 1.6) && !L.boxes.some(b => Math.abs(x - b.x) < b.hx + 2.2 && Math.abs(z - b.z) < b.hz + 2.2 && b.y0 < 1.2);
+  const padSpots = [[40, 12], [-40, 12], [40, -12], [-40, -12], [32, 16], [-32, 16], [32, -16], [-32, -16], [12, 18], [-12, 18], [12, -18], [-12, -18], [46, 6], [-46, 6], [46, -6], [-46, -6]];
+  for (const [x0, z0] of padSpots) {
+    const x = x0 * s, z = z0 * s;
+    if (padFree(x, z) && Math.hypot(x, z) > 12 * s) L.pads.push({ x, z, r: 1.5 });
+    if (L.pads.length >= (s < 1.3 ? 12 : s < 2 ? 14 : 16)) break;
+  }
+  L.hill = { x: 0, z: 0, r: 5 * s, h: 2 };
+  return L;
+}
 export function hillHeight(L, x, z) { let g = 0; for (const H of (L.hills || [L.hill])) { const h = bump(H, x, z); if (h > g) g = h; } return g; }
 export const inBox = (b, x, z, pad = 0) => Math.abs(x - b.x) <= b.hx + pad && Math.abs(z - b.z) <= b.hz + pad;
 // Floor under (x, z) for something whose feet were at yPrev: platform + hill, or the top of a box you came down onto.
@@ -221,9 +326,17 @@ export function lineOfSight(m, ax, ay, az, bx, by, bz) {
 const losF = (m, a, b) => lineOfSight(m, a.x, a.y + 1.4 * scaleOf(a), a.z, b.x, b.y + 1.4 * scaleOf(b), b.z);
 
 export function newMatch(map, kits, names, cpuFlags, features = {}) {
-  const m = { seed: features.seed ?? ((Math.random() * 4294967296) >>> 0), rng: rng(1234 + map.w), pickups: [], nextDrop: POWERUPS.first, nextAmmo: AUTO.every, schedule: (features.events || EVENTS).map(e => ({ ...e, state: 'idle' })), mods: { damage: 1, gravity: 1, speed: 1 }, map, cur: { w: map.w, d: map.d, k: 1 }, clock: 0, layout: makeLayout(map), features: { switchSpell: !!features.switchSpell }, t: 0, pause: 1.2, over: false, shots: [], events: [], elim: [], winner: null };
+  const mode = features.mode === 'teams' ? 'teams' : 'ffa';
+  const m = { seed: features.seed ?? ((Math.random() * 4294967296) >>> 0), rng: rng(1234 + map.w), pickups: [], nextDrop: POWERUPS.first, nextAmmo: AUTO.every, schedule: (features.events || EVENTS).map(e => ({ ...e, state: 'idle' })), mods: { damage: 1, gravity: 1, speed: 1 }, map, cur: { w: map.w, d: map.d, k: 1 }, clock: 0, layout: makeLayout(map), features: { switchSpell: !!features.switchSpell, mode }, mode, winnerTeam: null, t: 0, pause: 1.2, over: false, shots: [], events: [], elim: [], winner: null };
   m.f = kits.map((k, i) => fighter(i, k, map, names[i], cpuFlags[i]));
-  for (const f of m.f) f.y = hillHeight(m.layout, f.x, f.z);   // everyone starts on top of their quadrant hill
+  if (mode === 'teams') { const teams = Array.isArray(features.teams) && features.teams.length ? features.teams : defaultTeams(m.f.length); m.f.forEach((f, i) => { f.team = teams[i] ?? 0; }); }
+  else m.f.forEach(f => { f.team = null; });
+  for (const f of m.f) { // everyone starts on their quadrant hill, nudged off any solid cover
+    let x = f.x, z = f.z;
+    const blocked = (x, z) => m.layout.boxes.some(b => inBox(b, x, z, 0.45) && b.y0 < hillHeight(m.layout, x, z) + 1.6);
+    if (blocked(x, z)) { const ox = x, oz = z; for (let k = 1; k <= 16 && blocked(x, z); k++) { const a = k * 0.9, r = 0.8 * k; x = ox + Math.cos(a) * r; z = oz + Math.sin(a) * r; } f.x = x; f.z = z; }
+    f.y = hillHeight(m.layout, f.x, f.z);
+  }
   for (let i = 0; i < AUTO.maxOnMap; i++) { const p = dropPickup(m, 'ammo'); if (p) p.fall = 0; }
   m.nextAmmo = AUTO.every;
   return m;
@@ -269,7 +382,7 @@ export function act(m, f, a, dir) {
 export function burstReady(m, f, ignoreCool = false) {
   if (!f.alive || f.stun > 0 || (!ignoreCool && (f.deflectCool || 0) > 0)) return false;
   const sf = scaleOf(f);
-  for (const t of m.f) { if (t === f || !t.alive || t.safe > 0) continue; const st = scaleOf(t);
+  for (const t of m.f) { if (t === f || !t.alive || t.safe > 0 || sameTeam(f, t)) continue; const st = scaleOf(t);
     if (Math.hypot(t.x - f.x, t.z - f.z) <= DEFLECT.reach * sf + 0.4 * st && Math.abs(t.y - f.y) <= 2 * Math.max(sf, st)) return true; }
   for (const s of m.shots) if (s.owner !== f.id && Math.hypot(s.x - f.x, s.y - (f.y + 1.1 * sf), s.z - f.z) < DEFLECT.catchR * sf * 1.15) return true;
   return false;
@@ -277,7 +390,7 @@ export function burstReady(m, f, ignoreCool = false) {
 // radial burst = attack + melee: every rival within reach (all around you) takes a hit + outward knockback
 function melee(m, f) {
   const sf = scaleOf(f), k = f.kit;
-  for (const t of m.f) { if (t === f || !t.alive || t.safe > 0) continue;
+  for (const t of m.f) { if (t === f || !t.alive || t.safe > 0 || sameTeam(f, t)) continue;
     const dx = t.x - f.x, dz = t.z - f.z, d = Math.hypot(dx, dz), st = scaleOf(t);
     if (d > DEFLECT.reach * sf + 0.4 * st || Math.abs(t.y - f.y) > 2 * Math.max(sf, st)) continue;
     const ux = d > 0.01 ? dx / d : f.fx, uz = d > 0.01 ? dz / d : f.fz;
@@ -300,7 +413,7 @@ function angleTo(f, o, ax, az) {
 }
 // Lock-on button: lock the rival nearest your aim; pressing again cycles to the next one.
 export function lockOn(m, f, ax, az) {
-  const rivals = m.f.filter(o => o !== f && o.alive && losF(m, f, o)).sort((a, b) => angleTo(f, a, ax, az) - angleTo(f, b, ax, az));
+  const rivals = m.f.filter(o => o !== f && o.alive && !sameTeam(f, o) && losF(m, f, o)).sort((a, b) => angleTo(f, a, ax, az) - angleTo(f, b, ax, az));
   if (!rivals.length) { f.lock = null; m.events.push({ type: 'lockfail', id: f.id }); return; }
   const i = rivals.findIndex(o => o.id === f.lock);
   f.lock = rivals[(i + 1) % rivals.length].id; f.lookId = f.lock; f.lookT = RULES.lockTime;
@@ -311,9 +424,9 @@ export function lockOn(m, f, ax, az) {
 export function look(m, f, dt, ax = 0, az = 0) {
   const tgt = f.lock && m.f.find(o => o.id === f.lock);
   if (tgt) { f.losT = losF(m, f, tgt) ? 0 : (f.losT || 0) + dt; }
-  if (tgt && (!tgt.alive || Math.hypot(tgt.x - f.x, tgt.z - f.z) > f.kit.range * 1.8 || f.losT > 0.2)) { m.events.push({ type: 'unlock', id: f.id, reason: f.losT > 0.2 ? 'los' : 'range' }); f.lock = null; f.losT = 0; f.lookT = 0; f.lookId = null; }
+  if (tgt && (sameTeam(f, tgt) || !tgt.alive || Math.hypot(tgt.x - f.x, tgt.z - f.z) > f.kit.range * 1.8 || f.losT > 0.2)) { m.events.push({ type: 'unlock', id: f.id, reason: sameTeam(f, tgt) ? 'team' : f.losT > 0.2 ? 'los' : 'range' }); f.lock = null; f.losT = 0; f.lookT = 0; f.lookId = null; }
   let best = null, ba = RULES.lookCone;
-  for (const o of m.f) { if (o === f || !o.alive) continue; if (Math.hypot(o.x - f.x, o.z - f.z) > f.kit.range * 1.25) continue; const a = angleTo(f, o, ax, az); if (a < ba && losF(m, f, o)) { ba = a; best = o; } }
+  for (const o of m.f) { if (o === f || !o.alive || sameTeam(f, o)) continue; if (Math.hypot(o.x - f.x, o.z - f.z) > f.kit.range * 1.25) continue; const a = angleTo(f, o, ax, az); if (a < ba && losF(m, f, o)) { ba = a; best = o; } }
   if (!best) { f.lookId = f.lock; f.lookT = f.lock ? RULES.lockTime : 0; return; }
   if (best.id !== f.lookId) { f.lookId = best.id; f.lookT = best.id === f.lock ? RULES.lockTime : 0; }
   else if (f.lookT < RULES.lockTime) { f.lookT = Math.min(RULES.lockTime, f.lookT + dt);
@@ -346,7 +459,7 @@ function muzzleClear(m, tip, dir, max = 1.4) {
 function aimTarget(m, f) {
   const lk = f.lock && m.f.find(o => o.id === f.lock && o.alive); if (lk) return lk;
   let best = null, bd = Infinity;
-  for (const o of m.f) { if (o === f || !o.alive) continue; const dx = o.x - f.x, dz = o.z - f.z, d = Math.hypot(dx, dz);
+  for (const o of m.f) { if (o === f || !o.alive || sameTeam(f, o)) continue; const dx = o.x - f.x, dz = o.z - f.z, d = Math.hypot(dx, dz);
     if (d > f.kit.range * 1.1 || d < 0.01 || (dx * f.fx + dz * f.fz) / d < Math.cos(RULES.assistCone * Math.PI / 180)) continue; if (d < bd) { bd = d; best = o; } }
   return best;
 }
@@ -355,7 +468,7 @@ function aimAssist(m, f) {
   if (lk) { const dx = lk.x - f.x, dz = lk.z - f.z, d = Math.hypot(dx, dz) || 1; f.fx = dx / d; f.fz = dz / d; return; }
   let best = null, bd = Infinity;
   for (const o of m.f) {
-    if (o === f || !o.alive) continue;
+    if (o === f || !o.alive || sameTeam(f, o)) continue;
     const dx = o.x - f.x, dz = o.z - f.z, d = Math.hypot(dx, dz);
     if (d > f.kit.range * 1.1 || d < 0.01) continue;
     if ((dx * f.fx + dz * f.fz) / d < Math.cos(RULES.assistCone * Math.PI / 180)) continue;
@@ -451,6 +564,7 @@ function knock(m, t, ux, uz, push, dmg, frac) {
 export const kbHp = hp => RULES.kbFresh + (RULES.kbSpent - RULES.kbFresh) * (1 - Math.max(0, Math.min(RULES.hp, hp)) / RULES.hp);
 function damage(m, t, dmg, by, x, y, z, power) {
   const src = m.f.find(o => o.id === by);
+  if (src && sameTeam(src, t)) return;
   dmg = Math.round(dmg * RULES.dmgMul * m.mods.damage * (src ? sizeK(src)?.dealt ?? 1 : 1) * (sizeK(t)?.taken ?? 1));
   t.hp = Math.max(0, t.hp - dmg); t.hitFlash = 0.18; t.lastHit = by;
   cancelCharge(m, t, 'hit');
@@ -467,7 +581,7 @@ function out(m, f, how) {
 function wave(m, f) {
   const R = 3.2 * m.map.rScale, k = f.kit;
   for (const t of m.f) {
-    if (t === f || !t.alive || t.safe > 0) continue;
+    if (t === f || !t.alive || t.safe > 0 || sameTeam(f, t)) continue;
     const dx = t.x - f.x, dz = t.z - f.z, d = Math.hypot(dx, dz);
     if (d > R + 0.55 || Math.abs(t.y - f.y) > 2) continue;
     const mult = 1.6 * (1 - 0.4 * d / R), ux = dx / (d || 1), uz = dz / (d || 1);
@@ -483,8 +597,9 @@ function explode(m, s, direct) {
   // blast origin: pulled back along the incoming path and up a little so it is never inside the cover it hit
   const cx = s.x - s.vx / sp * 0.45, cy = Math.max(s.y - (s.vy || 0) / sp * 0.45, hillHeight(m.layout, s.x, s.z) + 0.3), cz = s.z - s.vz / sp * 0.45;
   const hits = [];
+  const ownerF = m.f.find(o => o.id === s.owner);
   for (const t of m.f) {
-    if (!t.alive || t.id === direct || t.safe > 0 || (t.id === s.owner && !AOE.self)) continue;
+    if (!t.alive || t.id === direct || t.safe > 0 || (t.id === s.owner && !AOE.self) || sameTeam(ownerF, t)) continue;
     const sc = scaleOf(t), by = Math.max(t.y + 0.25 * sc, Math.min(t.y + 1.9 * sc, cy)), d = Math.max(0, Math.hypot(t.x - cx, by - cy, t.z - cz) - 0.5 * sc);   // nearest point of the body (feet..head)
     if (d > R) continue;
     if (!lineOfSight(m, cx, cy, cz, t.x, by, t.z)) continue;           // cover blocks splash
@@ -516,8 +631,9 @@ function shotStep(m, s, dt) {
         const D = Math.hypot(dx, dy, dz) || 1; s.vx = dx / D * sp; s.vy = dy / D * sp; s.vz = dz / D * sp; s.aimed = true;
         m.events.push({ type: 'reflect', id: t.id, from: s.owner, x: s.x, y: s.y, z: s.z, dmg: s.dmg });
         s.owner = t.id; s.life = Math.max(m.map.shotLife / PACE.shot, D / (sp || 1) + 0.3); /* long enough to reach the shooter */ s.reflected = (s.reflected || 0) + 1; return true; } }
+    const ownerF = m.f.find(o => o.id === s.owner);
     for (const t of m.f) {
-      if (!t.alive || t.id === s.owner || t.safe > 0) continue;
+      if (!t.alive || t.id === s.owner || t.safe > 0 || sameTeam(ownerF, t)) continue;
       const sc = scaleOf(t); if (Math.hypot(s.x - t.x, s.z - t.z) < s.r + SHOT.hitR * sc && Math.abs(s.y - (t.y + 1.1 * sc)) < s.r + 1.15 * sc) {
         const sp = Math.hypot(s.vx, s.vz) || 1;
         knock(m, t, s.vx / sp, s.vz / sp, s.push, s.dmg, 1);
@@ -590,6 +706,27 @@ export function step(m, inputs, dt) {
     if (!f.alive || f.y > RULES.fallY) continue;
     m.events.push({ type: 'ringout', id: f.id, by: f.lastHit });
     out(m, f, 'ringout');                                   // one life: falling off is out too
+  }
+  if (m.mode === 'teams') {
+    const a0 = m.f.some(f => f.alive && f.team === 0), a1 = m.f.some(f => f.alive && f.team === 1);
+    if (a0 && a1) return;
+    m.over = true;
+    let winT;
+    if (a0 && !a1) winT = 0; else if (a1 && !a0) winT = 1;
+    else {
+      const last = m.f.find(f => f.id === m.elim[m.elim.length - 1]);
+      const killer = last && m.f.find(o => o.id === last.lastHit);
+      winT = killer && killer.team != null ? killer.team : (last?.team === 0 ? 1 : 0);
+    }
+    m.winnerTeam = winT;
+    const winners = m.f.filter(f => f.team === winT), losers = m.f.filter(f => f.team !== winT);
+    m.winner = (winners.find(f => f.alive) || winners[0])?.id;
+    winners.forEach(f => { f.place = 1; });
+    const lost = m.elim.filter(id => losers.some(f => f.id === id));
+    [...lost].reverse().forEach((id, k) => { const f = m.f.find(x => x.id === id); if (f && !f.place) f.place = 3 + k; });
+    losers.forEach(f => { if (!f.place) f.place = 4; });
+    m.events.push({ type: 'over', winner: m.winner, winnerTeam: winT });
+    return;
   }
   const alive = m.f.filter(f => f.alive);
   if (alive.length <= 1) {
@@ -698,12 +835,12 @@ export function cpu(m, me, brain, dt) {
     if (me.dashWait <= 0 && me.vx * inp.x + me.vz * inp.z > -map.walk) { me.fx = inp.x; me.fz = inp.z; act(m, me, 'dash'); }
     return inp;
   }
-  const rivals = m.f.filter(o => o !== me && o.alive);
+  const rivals = m.f.filter(o => o !== me && o.alive && !sameTeam(me, o));
   if (!rivals.length) return inp;
   let tgt = rivals.find(o => o.id === brain.target);
   if (!tgt || brain.retarget <= 0) {
     // no dogpiling: a rival already hunted by others counts as farther away (RULES.dogpile metres per hunter)
-    const hunters = o => m.f.filter(x => x !== me && x.alive && x.tgt === o.id).length, cost = o => { const h = hunters(o); return Math.hypot(o.x - me.x, o.z - me.z) + RULES.dogpile * map.rScale * h * h; };   // quadratic: a 3rd hunter is strongly discouraged
+    const hunters = o => m.f.filter(x => x !== me && x.alive && x.tgt === o.id && (m.mode !== 'teams' || sameTeam(x, me))).length, cost = o => { const h = hunters(o); return Math.hypot(o.x - me.x, o.z - me.z) + RULES.dogpile * map.rScale * h * h; };   // quadratic: a 3rd hunter is strongly discouraged
     rivals.sort((a, b) => cost(a) - cost(b));
     tgt = R() < 0.75 ? rivals[0] : rivals[Math.floor(R() * rivals.length)];
     brain.target = tgt.id; me.tgt = tgt.id; brain.retarget = 2.5 + R() * 3;
