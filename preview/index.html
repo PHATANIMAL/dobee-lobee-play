@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#090e19">
+<title>Dobee Lobee · Planet's Edge</title>
+  <script type="module" crossorigin src="/dobee-lobee-play/preview/assets/index-B_flOz9k.js"></script>
+  <link rel="stylesheet" crossorigin href="/dobee-lobee-play/preview/assets/index-BYv0tsSs.css">
+</head>
+<body>
+<div id="splash">
+  <img id="keyart" alt="A Dobee on the cliff at Planet's Edge">
+  <div class="splash-ui">
+    <div class="eyebrow">PLANET’S EDGE</div>
+    <div class="logo">DOBEE LOBEE</div>
+    <button id="tap" disabled aria-busy="true">PLAY</button>
+  </div>
+</div>
+<main>
+  <section id="setup" hidden>
+    <!-- v11 Fortnite-style home: your Dobee big in the middle, top bar (season pass + currencies + settings), side menu, big PLAY -->
+    <div class="preview" id="homeStage"><canvas id="previewCanvas" aria-label="Your Dobee, live 3D preview (drag to spin)"></canvas></div>
+    <header class="topbar">
+      <button class="tb-pass" id="tbPass" aria-label="Season pass progress"><span class="lvl"><small>LV</small><b id="tbLevel">0</b></span><span class="tb-bar"><i id="tbFill"></i></span><small id="tbSeason">Season 1</small></button>
+      <div class="tb-cur">
+        <span class="chipc tok" title="Tokens">◆ <b id="tbTokens">0</b></span>
+        <span class="chipc cred" title="Credits">✦ <b id="tbCredits">0</b></span>
+        <button class="gear" id="goSettings" aria-label="Settings">⚙</button>
+      </div>
+    </header>
+    <nav class="homenav" aria-label="Main menu">
+      <button data-screen="customize" class="hn cust"><i>🎨</i><b>Customize</b></button>
+      <button data-screen="store" class="hn store"><i>🛍️</i><b>Store</b></button>
+      <button data-screen="rewards" class="hn rew"><i>🎁</i><b>Rewards</b><em id="rewBadge" hidden>0</em></button>
+      <button data-screen="seasons" class="hn sea"><i>🏆</i><b>Seasons</b></button>
+      <button data-screen="friends" class="hn fr" id="goFriends"><i>👥</i><b>Play with a friend</b></button>
+    </nav>
+    <div class="plate"><small>YOUR DOBEE</small><b id="plateName">Dobee</b><span id="plateLine"></span></div>
+    <div class="playbar">
+      <div class="pick">
+        <div class="seg mini" id="arena"><button data-v="field" class="on"><b>Field</b></button><button data-v="neo"><b>Neo</b></button><button data-v="candy"><b>Candy</b></button><button data-v="temple"><b>Temple</b></button><button data-v="sahara"><b>Sahara</b></button></div>
+        <div class="seg mini" id="mode"><button data-v="ffa" class="on"><b>Free-for-all</b></button><button data-v="teams"><b>2v2</b></button></div>
+        <div class="seg mini" id="map"><button data-v="small" class="on"><b>S</b></button><button data-v="medium"><b>M</b></button><button data-v="large"><b>L</b></button></div>
+      </div>
+      <button id="goPractice" class="play"><b>PLAY</b><small id="playLine">Quick match · vs 3 bots</small></button>
+    </div>
+
+    <div id="homeToast" hidden></div>
+    <div class="screen side" id="scr-customize" hidden>
+      <div class="scr-head"><button class="back" aria-label="Back">←</button><h2>Customize</h2></div>
+      <div class="scr-body">
+        <div class="opt-label">Helmet color <span class="hint">✦ = Credits</span></div>
+        <div class="swatches" id="maskColors"></div>
+        <div class="opt-label">Helmet skin</div><div class="jumps" id="helmets"></div>
+        <div class="opt-label">Armor skin</div><div class="jumps" id="skins"></div>
+        <div class="opt-label">Scepter <span class="hint">cosmetic</span></div><div class="jumps" id="staffModels"></div><div class="swatches" id="staffColors"></div>
+        <div class="opt-label">Jump style</div><div class="jumps" id="jumpStyles"></div>
+        <div class="opt-label">Universe <span class="hint">your planet in the sky</span></div><div class="jumps" id="universes"></div>
+        <div class="opt-label">Universe traits</div><div class="jumps" id="traits"></div>
+        <label for="power" class="opt-label">Spell style</label>
+        <input id="power" type="range" min="0" max="100" value="50">
+        <div class="ends"><span>Quick charge</span><span>Hard tap</span></div>
+        <p id="stats" class="fine"></p>
+      </div>
+    </div>
+
+    <div class="screen" id="scr-store" hidden>
+      <div class="scr-head"><button class="back" aria-label="Back">←</button><h2>Store</h2><span class="hint">cosmetics only · nothing changes gameplay</span></div>
+      <div class="scr-body">
+        <div class="wallets">
+          <div class="wallet"><span class="cred">✦</span><b id="credits">0</b><span>Credits</span><button id="buyCredits" class="ghost">Get Credits</button></div>
+          <div class="wallet"><span class="tok">◆</span><b id="tokens">0</b><span>Tokens <small id="tokSplit">earned 0 · bought 0</small></span><button id="openMarket" class="ghost">Universe Market</button><button id="buyTokens" class="ghost">Get Tokens</button></div>
+          <div class="wallet"><span class="coin">◉</span><b id="coins">0</b><span>Practice coins</span><button id="buy" class="ghost">Free coins</button></div>
+        </div>
+        <div id="shopItems"></div>
+      </div>
+    </div>
+
+    <div class="screen" id="scr-rewards" hidden>
+      <div class="scr-head"><button class="back" aria-label="Back">←</button><h2>Rewards</h2><span class="hint" id="passLine">Season pass · free track</span></div>
+      <div class="scr-body"><div class="passbar"><i id="passFill"></i></div><div id="passTrack" class="track"></div></div>
+    </div>
+
+    <div class="screen" id="scr-seasons" hidden>
+      <div class="scr-head"><button class="back" aria-label="Back">←</button><h2>Seasons</h2><span class="hint">Division Rivals · unwagered</span></div>
+      <div class="scr-body cols">
+        <div>
+          <div id="seasonCard" class="season-card"></div>
+          <div class="menu">
+            <button id="goSeasons"><b>Play Seasons</b><small id="seasonLine">Free · Division 10</small></button>
+            <button id="goWager"><b>Wager Match</b><small>Practice coins</small></button>
+          </div>
+        </div>
+        <div><div class="opt-label">Shape the universe <span class="hint">weekly vote · winners only</span></div><div id="voteCard" class="vote-card"></div></div>
+      </div>
+    </div>
+
+    <div class="screen" id="scr-friends" hidden>
+      <div class="scr-head"><button class="back" aria-label="Back">←</button><h2>Play with a friend</h2><span class="hint">online · up to 4 players · bots fill empty seats</span></div>
+      <div class="scr-body cols">
+        <div>
+          <div class="fr-mode" id="frMode" role="group" aria-label="How to play">
+            <button type="button" id="frModeOnline" aria-pressed="true"><b>Online</b><small>room code</small></button>
+            <button type="button" id="frModeCouch" aria-pressed="false"><b>Couch Co-op</b><small>2–4 players · 1 screen</small></button>
+          </div>
+          <div class="fr-bots game-mode-row" id="gameModeRow">
+            <div><b>Mode</b><small id="gameModeHint">Free-for-all — last Dobee standing</small></div>
+            <div class="fr-toggle" id="gameMode" role="group" aria-label="Match mode">
+              <button type="button" data-v="ffa" id="modeFfa" aria-pressed="true">Free-for-all</button>
+              <button type="button" data-v="teams" id="modeTeams" aria-pressed="false">2v2 Teams</button>
+            </div>
+          </div>
+          <div id="frCouch" class="fr-couch" hidden>
+            <div class="couch-seats">
+              <div class="couch-seat" id="couchP1" data-seat="0"><em>P1</em><b>Press <kbd>A</kbd> to join</b><small>or use keyboard / touch</small><button type="button" class="ghost couch-kb" id="couchKb">Keyboard / touch</button><div class="couch-team" data-seat="0" hidden><button type="button" data-t="auto" class="on">Auto</button><button type="button" data-t="0">Lime</button><button type="button" data-t="1">Purple</button></div><button type="button" class="couch-x" id="couchLeave0" aria-label="Leave P1 seat" hidden>×</button></div>
+              <div class="couch-seat" id="couchP2" data-seat="1"><em>P2</em><b>Press <kbd>A</kbd> to join</b><small>on a second controller</small><div class="couch-team" data-seat="1" hidden><button type="button" data-t="auto" class="on">Auto</button><button type="button" data-t="0">Lime</button><button type="button" data-t="1">Purple</button></div><button type="button" class="couch-x" id="couchLeave1" aria-label="Leave P2 seat" hidden>×</button></div>
+              <div class="couch-seat" id="couchP3" data-seat="2"><em>P3</em><b>Press <kbd>A</kbd> to join</b><small>on another controller</small><div class="couch-team" data-seat="2" hidden><button type="button" data-t="auto" class="on">Auto</button><button type="button" data-t="0">Lime</button><button type="button" data-t="1">Purple</button></div><button type="button" class="couch-x" id="couchLeave2" aria-label="Leave P3 seat" hidden>×</button></div>
+              <div class="couch-seat" id="couchP4" data-seat="3"><em>P4</em><b>Press <kbd>A</kbd> to join</b><small>on another controller</small><div class="couch-team" data-seat="3" hidden><button type="button" data-t="auto" class="on">Auto</button><button type="button" data-t="0">Lime</button><button type="button" data-t="1">Purple</button></div><button type="button" class="couch-x" id="couchLeave3" aria-label="Leave P4 seat" hidden>×</button></div>
+            </div>
+            <p class="couch-help" id="couchJoinHelp">Playable with 2+ controllers, or 1 controller plus keyboard / touch. Bots (optional) fill empty seats up to 4.</p>
+            <p id="couchStatus" class="fr-status" role="status" aria-live="polite"></p>
+          </div>
+          <label class="opt-label fr-online" for="frName">Your name</label>
+          <input id="frName" class="fr-input fr-online" maxlength="12" autocomplete="nickname" placeholder="Your name">
+          <div class="menu fr-online" id="frMenu">
+            <button id="frCreate"><b>Create room</b><small>Get a code to share</small></button>
+            <button id="frJoinBtn"><b>Join room</b><small>Enter your friend's code</small></button>
+          </div>
+          <div id="frJoin" class="fr-join fr-online" hidden><input id="frCode" class="fr-input code" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="CODE" aria-label="Room code"><button id="frGo">Join</button></div>
+          <p id="frStatus" class="fr-status fr-online" role="status" aria-live="polite"></p>
+          <div id="frOffline" class="fr-offline fr-online" hidden><button id="frPlayOffline" class="ghost">Play offline vs bots</button><button id="frRetry" class="ghost">Try again</button></div>
+          <div class="fr-chat fr-online" id="frChat" hidden>
+            <button type="button" id="frChatToggle" class="fr-chat-toggle" aria-expanded="true" aria-controls="frChatPanel">Chat<span id="frChatBadge" class="fr-chat-badge" hidden>0</span></button>
+            <div id="frChatPanel">
+              <div id="frChatLog" class="fr-chat-log" role="log" aria-live="polite"></div>
+              <form id="frChatForm" class="fr-chat-form">
+                <input id="frChatIn" class="fr-input" maxlength="140" autocomplete="off" enterkeyhint="send" placeholder="Message the room…" aria-label="Room chat">
+                <button type="submit" id="frChatSend">Send</button>
+              </form>
+            </div>
+          </div>
+        </div>
+        <div id="frRoom" class="fr-online" hidden>
+          <div class="fr-code"><small>ROOM CODE</small><b id="frCodeBig">----</b><span id="frMapLine"></span></div>
+          <button id="frStart" class="play"><b>PLAY</b><small id="frStartHint">Just the players in the room</small></button>
+          <p id="frWait" class="fr-status" hidden>Waiting for the host to press PLAY…</p>
+          <div class="fr-link"><input id="frLink" class="fr-input" readonly aria-label="Invite link"><button id="frCopy" class="ghost">Copy link</button><button id="frShare" class="ghost">Share</button></div>
+          <div class="fr-bots" id="frBotsRow">
+            <div><b>Bots</b><small id="frBotsHint">Off — just the players in the room</small></div>
+            <div class="fr-toggle" id="frBots" role="group" aria-label="Bots">
+              <button type="button" id="frBotsOff" aria-pressed="true">Off</button>
+              <button type="button" id="frBotsOn" aria-pressed="false">On</button>
+            </div>
+          </div>
+          <div class="opt-label">In the lobby</div>
+          <div id="frPlayers" class="fr-players"></div>
+          <button id="frLeave" class="ghost">Leave room</button>
+        </div>
+        <div id="frCouchSide" class="fr-couch-side" hidden>
+          <button id="couchStart" class="play" disabled><b>PLAY</b><small id="couchStartHint">Press A on a controller to join</small></button>
+          <div class="fr-bots" id="couchBotsRow">
+            <div><b>Bots</b><small id="couchBotsHint">Off — just P1 and P2</small></div>
+            <div class="fr-toggle" id="couchBots" role="group" aria-label="Bots">
+              <button type="button" id="couchBotsOff" aria-pressed="true">Off</button>
+              <button type="button" id="couchBotsOn" aria-pressed="false">On</button>
+            </div>
+          </div>
+          <small class="couch-help">Each player: left stick move · right stick look · RT tap = bolt, hold = charge, release = fire · A jump · B/LT dodge · Start menu. 2 players: side by side in landscape, stacked in portrait. 3–4 players: a 2×2 grid (the 4th quadrant is an overview when there are 3).</small>
+        </div>
+      </div>
+    </div>
+
+    <div class="screen" id="scr-settings" hidden>
+      <div class="scr-head"><button class="back" aria-label="Back">←</button><h2>Settings</h2></div>
+      <div class="scr-body settings">
+        <label class="set"><span>Look sensitivity</span><input type="range" id="setSens" min="0.3" max="2.5" step="0.1"></label>
+        <label class="set"><span>Invert look up/down</span><input type="checkbox" id="setInvert"></label>
+        <label class="set"><span>Sound effects</span><input type="checkbox" id="setSfx"></label>
+        <label class="set"><span>Music</span><input type="checkbox" id="setMusic"></label>
+        <label class="set"><span>Camera shake</span><input type="checkbox" id="setShake"></label>
+        <label class="set"><span>Auto fire</span><input type="checkbox" id="setAutoFire"></label>
+        <small class="fine">When auto fire is on, bolts fire at the reticle on their own at the normal rate. You can't charge (hold does nothing). On a controller, press Y or View/Select. Aim assist gently pulls the reticle and bends shots toward a visible rival (never teammates). Smash is gamepad X or the Smash button. In couch co-op each seat has its own auto-fire setting and only feels its own rumble.</small>
+        <label class="set"><span>Rumble</span><input type="checkbox" id="setRumble"></label>
+        <label class="set"><span>Rumble intensity</span><input type="range" id="setRumbleInt" min="0" max="1.5" step="0.05"></label>
+        <label class="set"><span>Phone vibrate</span><input type="checkbox" id="setPhoneVibrate"></label>
+        <small class="fine">Controller rumble uses the Gamepad haptic API (Chrome/Edge, and Safari where the pad supports it). Pads without rumble no-op quietly. Phone vibrate is for Android touch play only — iOS does not support it. In couch co-op each pad only feels its own player's events.</small>
+        <label class="set"><span>Graphics style</span><select id="setStyle"><option value="toon">Toon (new)</option><option value="classic">Classic</option></select></label>
+        <small id="s2tag" class="fine" hidden>Season 2 preview is on: Switch Spell appears in matches.</small>
+      </div>
+    </div>
+  </section>
+
+  <section id="lobby" hidden>
+    <div class="panel">
+      <div class="eyebrow">DOBEE LOBEE · WAGER LOBBY</div>
+      <h2>Planet’s Edge · <span id="lobbyMap"></span></h2>
+      <div class="seg lobbyArena" id="lobbyArena"><button data-v="field"><b>Football Field</b></button><button data-v="neo"><b>Neo Skyway</b></button><button data-v="candy"><b>Candy Caldera</b></button><button data-v="temple"><b>Jade Temple</b></button><button data-v="sahara"><b>Sahara Desert</b></button></div>
+      <div class="fund"><div class="fundbar"><i id="fundFill"></i></div><small id="fundText"></small></div>
+      <div id="seats"></div>
+      <label for="entry">Your entry</label>
+      <input id="entry" type="range" min="50" max="1000" step="50" value="100">
+      <div class="ends"><span>◉ 50</span><span id="entryMax">◉ 1,000</span></div>
+      <p id="quote" class="quote"></p>
+      <small class="fine">Practice coins only. Entry size never changes gameplay. Winner gets their entry back plus min(rival entry, winner entry) from each rival; rivals keep the rest. Coins above the second-largest entry are unmatched and released when the lobby locks. No fee.</small>
+      <div class="row"><button id="ready">Ready</button><button id="reroll" class="ghost">New rivals</button><button id="leaveLobby" class="ghost">Back</button></div>
+    </div>
+  </section>
+  <section id="game" hidden>
+    <canvas id="field" aria-label="Dobees cliff arena"></canvas>
+    <div id="hud"><b>PLANET’S EDGE</b><span id="score"></span><span id="lockText"></span><span id="autoTag" hidden>AUTO</span><button id="edit">Menu</button></div>
+    <div id="chips"></div>
+    <div id="tags"></div>
+    <div id="hpBar"><i id="hpFill"></i><span id="hpNum">100 HP</span></div>
+    <div id="charge" hidden><div class="cn"><b id="chargeNum">5</b><small>DMG</small></div><div class="cb"><i id="chargeFill"></i><i id="chargeTick"></i></div></div>
+    <div id="eventBar" hidden></div>
+    <div id="feed" class="feed" aria-live="polite"></div>
+    <div id="flash"></div>
+    <canvas id="radar" width="120" height="64" hidden></canvas>
+    <div id="banner" hidden></div>
+    <div class="stick" id="moveStick"><div class="knob"></div><span>MOVE</span></div>
+    <button type="button" id="autoFire" class="autofire" aria-pressed="false" aria-label="Auto fire">AUTO</button>
+    <div class="stick" id="lookStick"><div class="knob"></div><span>LOOK</span></div>
+    <!-- look stick: drag = yaw/pitch, tap = bolt at the reticle, hold = charge, release = fire charged blast at the reticle.
+         Off-stick (look zone): drag = look, tap = shoot at the point, hold = charge (stays armed), next tap = fire there -->
+    <div id="lookZone" aria-label="Look, tap to shoot, hold to charge"></div>
+    <div id="crosshair"></div>
+    <div id="readyTag" hidden></div>
+    <!-- v10: only Jump + Dodge on the right; the spell is a screen tap (bolt, or the radial orb burst when someone is within ~3 m); hold = charge -->
+    <div class="pad" id="padR">
+      <button data-act="jump" class="jumpbtn">Jump</button>
+      <button data-act="dash" class="dodgebtn">Dodge</button>
+      <button type="button" data-act="smash" class="smashbtn" aria-label="Smash">Smash</button>
+    </div>
+    <button id="switchSpell" data-act="switch" hidden>⇄ <span id="spellName">Staff burst</span></button>
+    <div id="coopHud" hidden>
+      <div class="coop-seat" id="coopS0"><em class="coop-tag">P1</em><em class="coop-auto" id="coopAuto0" hidden>AUTO</em><div class="coop-msg" id="coopMsg0" hidden></div></div>
+      <div class="coop-seat" id="coopS1"><em class="coop-tag">P2</em><em class="coop-auto" id="coopAuto1" hidden>AUTO</em><div id="eventBar2" class="event-bar" hidden></div><div id="feed1" class="feed coop-feed" aria-live="polite"></div>
+        <div class="coop-cross" id="p2Cross"></div>
+        <span class="coop-lock" id="p2Lock"></span>
+        <div class="coop-charge" id="p2Charge" hidden><b id="p2ChargeNum">5</b><i><s id="p2ChargeFill"></s><s id="p2ChargeTick" class="coop-charge-tick"></s></i></div>
+        <div class="coop-hp" id="p2Hp"><i id="p2HpFill"></i><span id="p2HpNum">100 HP</span></div>
+        <div class="coop-msg" id="coopMsg1" hidden></div>
+      </div>
+      <div class="coop-seat" id="coopS2"><em class="coop-tag">P3</em><em class="coop-auto" id="coopAuto2" hidden>AUTO</em><div id="eventBar3" class="event-bar" hidden></div><div id="feed2" class="feed coop-feed" aria-live="polite"></div>
+        <div class="coop-cross" id="p3Cross"></div>
+        <span class="coop-lock" id="p3Lock"></span>
+        <div class="coop-charge" id="p3Charge" hidden><b id="p3ChargeNum">5</b><i><s id="p3ChargeFill"></s><s id="p3ChargeTick" class="coop-charge-tick"></s></i></div>
+        <div class="coop-hp" id="p3Hp"><i id="p3HpFill"></i><span id="p3HpNum">100 HP</span></div>
+        <div class="coop-msg" id="coopMsg2" hidden></div>
+      </div>
+      <div class="coop-seat" id="coopS3"><em class="coop-tag">P4</em><em class="coop-auto" id="coopAuto3" hidden>AUTO</em><div id="eventBar4" class="event-bar" hidden></div><div id="feed3" class="feed coop-feed" aria-live="polite"></div>
+        <div class="coop-cross" id="p4Cross"></div>
+        <span class="coop-lock" id="p4Lock"></span>
+        <div class="coop-charge" id="p4Charge" hidden><b id="p4ChargeNum">5</b><i><s id="p4ChargeFill"></s><s id="p4ChargeTick" class="coop-charge-tick"></s></i></div>
+        <div class="coop-hp" id="p4Hp"><i id="p4HpFill"></i><span id="p4HpNum">100 HP</span></div>
+        <div class="coop-msg" id="coopMsg3" hidden></div>
+      </div>
+    </div>
+    <div id="victoryTitle" class="victory-banner" hidden>VICTORY</div>
+    <div id="result" hidden></div>
+    <button id="backArrow" hidden aria-label="Back to main menu">←<span>Menu</span></button>
+    <div id="adModal" hidden><div><small>AD (mock rewarded video)</small><b id="adCount">5</b><span>Your 2× Tokens unlock when the ad ends</span></div></div>
+    <small class="keys">WASD move · mouse aims (click = tap Spell, hold = charge) · Space jump ×3 · Shift dodge · hold F to charge · Q smash<span class="s2"> · E switch spell</span> · aim assist pulls shots toward a visible rival</small>
+    <div id="rotate">Rotate your phone to landscape ↻</div>
+  </section>
+</main>
+
+<dialog id="creditStore">
+  <h3>Credits store</h3>
+  <p class="demo">Credits buy cosmetics only (universes, traits, skins, helmet skins, colors, scepters). They are separate from wager coins: never wagered, transferred or cashed out. Earn them by playing, or buy packs. <b>Prototype: mock purchase, nothing is charged.</b> The App Store build uses Apple in-app purchase.</p>
+  <div class="packs">
+    <button data-credits="100"><b>✦ 100</b><span>$0.99 (mock)</span></button>
+    <button data-credits="550"><b>✦ 550</b><span>$4.99 (mock)</span></button>
+    <button data-credits="1200"><b>✦ 1,200</b><span>$9.99 (mock)</span></button>
+  </div>
+  <button id="closeCredits" class="ghost">Close</button>
+</dialog>
+<dialog id="tokenStore">
+  <h3>Get Tokens <small class="hint">◆ buy extra universe votes</small></h3>
+  <p class="demo">Mock in-app purchase (RevenueCat offering "tokens", placeholder SKUs; no charge in this build). Tokens are also earned by playing. Bought tokens can buy extra votes but can never be staked in the Universe Market.</p>
+  <div class="packs" id="tokenPacks"></div>
+  <div class="row"><button id="closeTokens" class="ghost">Close</button></div>
+</dialog>
+<dialog id="market">
+  <h3>Universe Market <small class="hint">will the Universe be GREEN or RED next week?</small></h3>
+  <div id="marketBody"></div>
+  <p class="demo">Parimutuel pool: when the vote closes (Sunday 23:59 UTC), the winning side splits the losing side’s pool pro-rata on top of their own stake. Tie = everyone refunded. House fee 0%. <b>Earned tokens only</b>: bought tokens can't be staked, there's no cash value, and paid play is off pending legal review.</p>
+  <div class="row"><button id="closeMarket" class="ghost">Close</button></div>
+</dialog>
+<dialog id="shop">
+  <h3>Store <small class="hint">✦ Credits · cosmetic only</small></h3>
+  <p class="demo">Universes, universe traits, armor skins, helmet skins, colors and scepters. Looks only: nothing changes gameplay. You start with one of each; winning a match blesses you with a new Universe and unlocks another item.</p>
+  <div class="row"><button id="shopCredits" class="ghost">Get Credits</button><button id="closeShop" class="ghost">Close</button></div>
+</dialog>
+<dialog id="store">
+  <h3>Practice coins</h3>
+  <p class="demo">Prototype only: practice coins are free, have no cash value and can’t be withdrawn or transferred. Buying coins is not in this build.</p>
+  <div class="packs">
+    <button data-coins="500"><b>◉ 500</b><span>Free</span></button>
+    <button data-coins="1000"><b>◉ 1,000</b><span>Free</span></button>
+  </div>
+  <button id="closeStore" class="ghost">Close</button>
+</dialog>
+</body>
+</html>

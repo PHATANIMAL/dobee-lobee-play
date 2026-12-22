@@ -1,0 +1,1 @@
+var e=`/dobee-lobee-play/preview/assets/jolt-physics.wasm-s0LRDNPg.wasm`;export{e as default};
